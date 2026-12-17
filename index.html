@@ -41,6 +41,10 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
 .pop .days div{flex:1;text-align:center;font-size:12px;border-radius:6px;padding:3px 2px;color:#fff;line-height:1.25}
 .pop .why{font-size:12px;color:#666;margin-top:6px}
 .pop .est{font-size:11px;color:#8a5a00}
+.lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 4px;font:600 12px Barlow,sans-serif;color:#1c2124;border-radius:4px}.lbl::before{display:none}
+.pop .src a{margin-right:8px}
+.pop .desc{font-size:13px;margin:6px 0 0}
+.res{font-size:11px;color:#2e7d4f;font-weight:600}
 .pop svg{display:block;width:100%;height:64px;margin-top:4px}
 .leaflet-popup-content{margin:12px 14px;width:290px!important}
 @media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 58vh minmax(0,1fr);overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
@@ -61,14 +65,16 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
   <input type="search" id="q" placeholder="Find a trail" aria-label="Find a trail">
   <p class="status" id="linestatus">Loading trails from OpenStreetMap…</p>
   <ul id="trails"></ul>
+  <p class="status" id="missing"></p>
 
   <h2>Weather areas</h2>
   <ul id="zones"></ul>
 
-  <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty and trail type come from OpenStreetMap tags when a mapper added them; otherwise they're estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+  <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="trails.js"></script>
 <script>
 {
 // ================= Statuses (mud levels from the condition model doc) =================
@@ -294,9 +300,19 @@ function buildTrails(ways){
     const lines = chain(t.ways.map(w => w.geom));
     const all = lines.flat(), mid = all[Math.floor(all.length/2)];
     const tags = {}; for (const w of t.ways) for (const [k,v] of Object.entries(w.tags)) tags[k] ??= v;
-    return {id:i, name:t.name, lines, tags, lengthM: lines.reduce((s,g)=>s+lineLen(g),0), zone: nearestZone(mid), layers:[]};
+    return {id:i, name:t.name, lines, tags, lengthM: lines.reduce((s,g)=>s+lineLen(g),0), zone: nearestZone(mid), layers:[], info: t.name ? INFO_BY[norm(t.name)] : null};
   }).filter(t => t.zone && (t.name || t.lengthM > 150));
 }
+
+// ---------- Researched trail details (trails.js) ----------
+const norm = s => s.toLowerCase().replace(/['\u2019]/g,'').replace(/&/g,' and ').replace(/#\s*\d+/g,' ').replace(/\b(trail|trails|tr|the)\b\.?/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
+const INFO = window.TRAIL_INFO || [], INFO_BY = {};
+for (const info of INFO) for (const n of info.names) INFO_BY[norm(n)] ??= info;
+const DIFF_R = {
+  'Easy':{color:'#2e9e5b', sym:'●'}, 'Easy/Intermediate':{color:'#2f6fd6', sym:'●■'}, 'Intermediate':{color:'#2f6fd6', sym:'■'},
+  'Intermediate/Difficult':{color:'#111', sym:'■◆'}, 'Difficult':{color:'#111', sym:'◆'}, 'Very Difficult':{color:'#111', sym:'◆◆'}
+};
+const host = u => u.replace(/^https?:\/\/(www\.)?/,'').split('/')[0].replace('summertrailink2.','').replace('.com','').replace('.org','');
 
 // ---------- Difficulty and trail type ----------
 const DIFF = [
@@ -306,6 +322,7 @@ const DIFF = [
   {label:'Very difficult',  color:'#111',    sym:'◆◆'}
 ];
 function difficulty(t, prof){
+  if (t.info?.diff) return {...DIFF_R[t.info.diff], label:t.info.diff, src:'researched'};
   const imba = parseInt(t.tags['mtb:scale:imba']), sc = parseInt(t.tags['mtb:scale']);
   if (!isNaN(imba)) return {...DIFF[Math.max(0, Math.min(3, imba - 1))], src:`OpenStreetMap IMBA rating ${imba}`};
   if (!isNaN(sc)) return {...DIFF[Math.min(3, sc)], src:`OpenStreetMap mtb:scale ${sc}`};
@@ -314,6 +331,7 @@ function difficulty(t, prof){
   return {...DIFF[i], src:`estimated from ${g.toFixed(1)}% average grade`, est:true};
 }
 function trailType(t, prof){
+  if (t.info?.type) return {label:t.info.type, src:'researched'};
   const sc = parseInt(t.tags['mtb:scale']), imba = parseInt(t.tags['mtb:scale:imba']);
   const sm = t.tags.smoothness, nm = t.name.toLowerCase();
   if (/flow/.test(nm)) return {label:'Flow', src:'from the trail name'};
@@ -389,19 +407,23 @@ function profileSVG(p){
 const ft = m => Math.round(m * 3.28084).toLocaleString() + ' ft';
 const mi = m => (m / 1609.34).toFixed(1) + ' mi';
 function trailHTML(t, prof, err){
-  const d = difficulty(t, prof), ty = trailType(t, prof), z = t.zone;
+  const d = difficulty(t, prof), ty = trailType(t, prof), z = t.zone, I = t.info;
   const pending = err ? `<span class="est">elevation did not load</span>` : '<span class="status">loading…</span>';
   return `<div class="pop"><h3>${esc(t.name || 'Unnamed trail segment')}</h3>
   ${conditionHTML(z)}
   <table>
-    <tr><td>Length</td><td>${mi(t.lengthM)}${t.lines.length > 1 ? ` <span class="est">(${t.lines.length} pieces in OSM)</span>` : ''}</td></tr>
-    <tr><td>Elevation gain</td><td>${prof ? `${ft(prof.up)} up, ${ft(prof.down)} down <span class="est">(approx.)</span>` : pending}</td></tr>
+    ${I?.mi ? `<tr><td>Length</td><td>${I.mi} mi <span class="status" style="font-size:11px">(published)</span></td></tr>` : ''}
+    <tr><td>${I?.mi ? 'Mapped length' : 'Length'}</td><td>${mi(t.lengthM)} <span class="status" style="font-size:11px">(OpenStreetMap line${t.lines.length > 1 ? `, ${t.lines.length} pieces` : ''})</span></td></tr>
+    ${I?.up != null || I?.down != null ? `<tr><td>Climb / descent</td><td>${I.up != null ? I.up.toLocaleString() + ' ft up' : ''}${I.up != null && I.down != null ? ', ' : ''}${I.down != null ? I.down.toLocaleString() + ' ft down' : ''} <span class="status" style="font-size:11px">(published)</span></td></tr>` : ''}
+    <tr><td>${I?.up != null ? 'Terrain model' : 'Elevation gain'}</td><td>${prof ? `${ft(prof.up)} up, ${ft(prof.down)} down <span class="est">(approx.)</span>` : pending}</td></tr>
     <tr><td>High / low</td><td>${prof ? `${ft(prof.hi)} / ${ft(prof.lo)}` : ''}</td></tr>
     <tr><td>Difficulty</td><td>${d ? `<b style="color:${d.color}">${d.sym}</b> ${d.label} <span class="${d.est?'est':'status'}" style="font-size:11px">(${esc(d.src)})</span>` : pending}</td></tr>
     <tr><td>Trail type</td><td>${ty ? `${ty.label} <span class="${ty.est?'est':'status'}" style="font-size:11px">(${esc(ty.src)})</span>` : pending}</td></tr>
     ${t.tags.surface ? `<tr><td>Surface</td><td>${esc(t.tags.surface)}</td></tr>` : ''}
   </table>
   ${prof ? profileSVG(prof) : ''}
+  ${I?.note ? `<p class="desc">${esc(I.note)}</p>` : ''}
+  ${I ? `<div class="why src">Sources: ${I.src.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a>`).join('')}</div>` : '<div class="why">No researched details yet; difficulty and type are estimates.</div>'}
   <div class="why"><a href="https://www.openstreetmap.org/way/${t.tags._id}" target="_blank" rel="noopener">View in OpenStreetMap</a></div></div>`;
 }
 
@@ -427,18 +449,37 @@ function drawTrails(){
     if (!t.layers.length){
       t.layers = t.lines.map(g => L.polyline(g, {weight:3, opacity: t.name ? .95 : .6, dashArray: t.name ? null : '4 5'})
         .on('click', e => { L.DomEvent.stop(e); openTrail(t, e.latlng); }).addTo(map));
+      if (t.name && t.lengthM > 250){
+        const g = t.lines.reduce((a,b) => lineLen(b) > lineLen(a) ? b : a), m = g[Math.floor(g.length/2)];
+        t.label = L.tooltip({permanent:true, direction:'center', className:'lbl', interactive:false}).setLatLng(m).setContent(esc(t.name));
+      }
     }
     t.layers.forEach(l => l.setStyle({color: S[statusOf(t.zone)].color}));
   }
+  showLabels();
   renderTrailList();
 }
+function showLabels(){
+  const on = map.getZoom() >= 13, b = map.getBounds().pad(0.2);
+  for (const t of trails) if (t.label){
+    const vis = on && b.contains(t.label.getLatLng());
+    if (vis && !map.hasLayer(t.label)) t.label.addTo(map); else if (!vis && map.hasLayer(t.label)) t.label.remove();
+  }
+}
+map.on('zoomend moveend', showLabels);
 function renderTrailList(){
   const q = $('q').value.trim().toLowerCase();
   const named = trails.filter(t => t.name && t.name.toLowerCase().includes(q))
-    .sort((a,b) => RIDE_ORDER.indexOf(statusOf(a.zone)) - RIDE_ORDER.indexOf(statusOf(b.zone)) || a.name.localeCompare(b.name));
+    .sort((a,b) => RIDE_ORDER.indexOf(statusOf(a.zone)) - RIDE_ORDER.indexOf(statusOf(b.zone)) || !!b.info - !!a.info || a.name.localeCompare(b.name));
   $('trails').innerHTML = named.map(t => { const k = statusOf(t.zone);
-    return `<li class="row" tabindex="0" data-t="${t.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(t.name)}</b>${tag(k)}<small>${mi(t.lengthM)} · ${esc(t.zone.name)}</small></li>`; }).join('')
+    const d = t.info?.diff ? DIFF_R[t.info.diff] : null;
+    return `<li class="row" tabindex="0" data-t="${t.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(t.name)}</b>${tag(k)}<small>${d ? `<b style="color:${d.color}">${d.sym}</b> ${esc(t.info.diff)}${t.info.type ? ', ' + esc(t.info.type).toLowerCase() : ''} · ` : ''}${mi(t.lengthM)} · ${esc(t.zone.name)}${t.info ? ' · <span class="res">researched</span>' : ''}</small></li>`; }).join('')
     || `<li class="status">${trails.length ? 'No trails match.' : ''}</li>`;
+  if (trails.length){
+    const found = new Set(trails.map(t => t.info).filter(Boolean));
+    const missing = INFO.filter(i => !found.has(i)).map(i => i.names[0]);
+    $('missing').textContent = missing.length ? `Researched but not found by name on the map yet: ${missing.join(', ')}.` : '';
+  }
 }
 $('q').addEventListener('input', renderTrailList);
 $('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li) openTrail(trails.find(t => t.id === +li.dataset.t), null, true); });
@@ -484,7 +525,7 @@ loadWeather().then(ws => {
 }).catch(err => { $('status').textContent = 'Weather did not load: ' + err.message; });
 loadTrails();
 
-window.TrailModel = {step, rate, evaluate, level, chain, buildTrails, difficulty, trailType, profile, trailHTML, ZONES, P};
+window.TrailModel = {step, rate, evaluate, level, chain, buildTrails, difficulty, trailType, profile, trailHTML, norm, INFO_BY, ZONES, P};
 }
 </script>
 </body>
