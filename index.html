@@ -446,7 +446,7 @@ function trailHTML(t, prof, err){
 }
 
 // ---------- Line colors: difficulty (default) or conditions ----------
-const DCOL = {green:'#1f9d45', blue:'#1f5fd6', black:'#111', none:'#8a8f93'};
+const DCOL = {green:'#1f9d45', blue:'#1f5fd6', black:'#111', none:'#e0262b'};
 const DBAND = {'Easy':'green','Easy/Intermediate':'blue','Intermediate':'blue','Intermediate/Difficult':'black','Difficult':'black','Very Difficult':'black'};
 function diffBand(t){
   if (t.info?.diff) return DBAND[t.info.diff];
