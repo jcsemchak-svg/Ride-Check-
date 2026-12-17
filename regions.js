@@ -29,7 +29,7 @@ window.REGIONS = [
     {"id":"victor","name":"Victor / Mike Harris / Pole Canyon","lat":43.575,"lon":-111.075,"elevFt":6600,"soil":"GRAVEL_LOAM","exp":0.85,"aspect":"Mixed, partly forested (estimate)"}
    ]},
   {"id":"moab","name":"Moab","sub":"Moab, Utah","bbox":"38.40,-109.90,38.85,-109.25","center":[38.62,-109.60],"zoom":10,"tz":"America/Denver",
-   "exclude":"Delicate Arch|Devils Garden|Park Avenue|Fiery Furnace|Double O Arch|Landscape Arch|Tower Arch|Broken Arch|Sand Dune Arch|Windows|Double Arch|Balanced Rock|Courthouse Wash|Primitive Loop|Navajo Arch|Partition Arch|Private Arch|Skyline Arch|Pine Tree Arch|Tunnel Arch|Dark Angel|Mesa Arch|Grand View|Upheaval|Syncline|Crater View|Neck Spring|Whale Rock|Aztec Butte|Murphy|Gooseberry|Lathrop|Alcove Spring|Wilhite|Overlook Trail|Corona Arch|Bowtie|Grandstaff",
+   "exclude":"Delicate Arch|Devils Garden|Park Avenue|Fiery Furnace|Double O Arch|Landscape Arch|Tower Arch|Broken Arch|Sand Dune Arch|Windows|Double Arch|Balanced Rock|Courthouse Wash|Primitive Loop|Navajo Arch|Partition Arch|Private Arch|Skyline Arch|Pine Tree Arch|Tunnel Arch|Dark Angel|Mesa Arch|Grand View|Upheaval|Syncline|Crater View|Neck Spring|Whale Rock|Aztec Butte|Murphy|Gooseberry|Alcove Spring|Wilhite|Overlook Trail|Corona Arch|Bowtie|Grandstaff",
    "zones":[
     {"id":"slickrock","name":"Slickrock / Sand Flats","lat":38.582,"lon":-109.518,"elevFt":4600,"soil":"SLICKROCK","exp":1.3,"aspect":"Open sandstone, full sun (estimate)"},
     {"id":"porcupine","name":"Porcupine Rim (lower)","lat":38.62,"lon":-109.45,"elevFt":6000,"soil":"SLICKROCK","exp":1.3,"aspect":"Open rim, ledgy rock (estimate)"},
