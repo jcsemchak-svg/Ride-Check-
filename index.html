@@ -446,7 +446,7 @@ function trailHTML(t, prof, err){
 }
 
 // ---------- Line colors: difficulty (default) or conditions ----------
-const DCOL = {green:'#1f9d45', blue:'#1f5fd6', black:'#111', none:'#e0262b'};
+const DCOL = {green:'#1f9d45', blue:'#1f5fd6', black:'#111', none:'#f2d46b'};
 const DBAND = {'Easy':'green','Easy/Intermediate':'blue','Intermediate':'blue','Intermediate/Difficult':'black','Difficult':'black','Very Difficult':'black'};
 function diffBand(t){
   if (t.info?.diff) return DBAND[t.info.diff];
@@ -480,7 +480,7 @@ function unhighlight(){
 function highlight(t){
   unhighlight();
   selected = t;
-  halo = L.layerGroup(t.lines.map(g => L.polyline(g, {weight:14, color:'#ffd400', opacity:.9, interactive:false}))).addTo(map);
+  halo = L.layerGroup(t.lines.map(g => L.polyline(g, {weight:14, color:'#00b7ff', opacity:.75, interactive:false}))).addTo(map);
   t.layers.forEach(l => { l.setStyle({weight:6}); l.bringToFront(); });
 }
 // Trail details open in a card over the map; the map zooms so the whole trail shows beside it.
