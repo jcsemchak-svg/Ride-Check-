@@ -2,92 +2,138 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Sun Valley trail conditions</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0e1a16">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ride Check · Sun Valley</title>
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..900&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#f6f3ec,#15181a);--panel:light-dark(#fff,#1e2326);--ink:light-dark(#1c2124,#eef0f0);--mute:light-dark(#5d666b,#9aa4a8);--line:light-dark(#e2ddd2,#30373b);--hover:light-dark(#f1ede4,#262c30);--accent:#d8572a}
-*{box-sizing:border-box;min-width:0}
-html,body{height:100%}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
-header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 16px;background:#23302b;color:#f3efe4}
-h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0}
-header p{margin:0;font-size:14px;color:#c9d2c8}
-#mapwrap{position:relative;min-height:0}
-#map{position:absolute;inset:0}
-#card{position:absolute;z-index:1000;left:8px;right:8px;bottom:8px;max-height:55%;overflow-y:auto;background:#fff;color:#1c2124;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:12px 14px}
-#card[hidden]{display:none}
-#cardx{position:sticky;top:0;float:right;width:44px;height:44px;margin:-8px -8px 0 0;border:0;background:#fff;border-radius:50%;font-size:26px;line-height:1;cursor:pointer;color:#1c2124}
-@media(min-width:801px){#card{left:auto;right:12px;top:12px;bottom:auto;width:340px;max-height:calc(100% - 24px)}}
-aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px 24px}
-h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:20px 0 8px}
-h2:first-child{margin-top:0}
-.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:14px}
-.legend span{display:flex;align-items:center;gap:6px}
-.dot{width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.35);flex:none;display:inline-block}
+:root{--glass:rgba(12,22,19,.86);--solid:#0e1a16;--raise:#17261f;--ink:#f1f4ee;--mute:#9db0a6;--line:rgba(255,255,255,.1);--accent:#ff6b2c;--accent2:#ffb347;
+  --safe-t:env(safe-area-inset-top,0px);--safe-b:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;min-width:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;overflow:hidden;background:var(--solid)}
+body{color:var(--ink);font:400 16px/1.45 Archivo,system-ui,sans-serif}
+button{font:inherit;color:inherit}
+#mapwrap{position:fixed;inset:0}
+#map{position:absolute;inset:0;background:#1b2a24}
+
+/* Top bar */
+@media(max-width:420px){.brand b{font-size:16px}.brand small{font-size:11px}.base button{padding:0 10px}}
+.top{position:fixed;z-index:1100;top:calc(10px + var(--safe-t));left:10px;right:10px;display:flex;align-items:center;gap:10px;pointer-events:none}
+.brand{pointer-events:auto;display:flex;align-items:center;gap:10px;padding:8px 14px 8px 10px;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:16px}
+.brand svg{width:30px;height:30px;flex:none}
+.brand b{display:block;white-space:nowrap;font:900 19px/1 Archivo;font-stretch:125%;letter-spacing:.01em}
+.brand small{display:block;white-space:nowrap;font-size:12px;color:var(--mute);margin-top:2px}
+.base{pointer-events:auto;margin-left:auto;display:flex;background:var(--glass);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:14px;padding:4px}
+.base button,.seg button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:transparent;font-weight:700;font-size:14px;cursor:pointer;color:var(--mute)}
+.base button[aria-pressed=true],.seg button[aria-pressed=true]{background:var(--accent);color:#1a0b03}
+button:focus-visible,input:focus-visible,li.row:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+
+/* Panel: bottom sheet on phones, floating column on wide screens */
+aside{position:fixed;z-index:1050;left:0;right:0;bottom:0;height:82vh;background:var(--glass);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border-top:1px solid var(--line);border-radius:22px 22px 0 0;
+  transform:translateY(calc(82vh - 214px - var(--safe-b)));transition:transform .3s cubic-bezier(.2,.8,.2,1);display:flex;flex-direction:column}
+aside.open{transform:none}
+aside.away{transform:translateY(100%)}
+.handle{flex:none;display:block;width:100%;height:30px;border:0;background:none;cursor:pointer;position:relative}
+.handle::after{content:"";position:absolute;left:50%;top:10px;width:44px;height:5px;margin-left:-22px;border-radius:3px;background:rgba(255,255,255,.35)}
+.scroller{overflow-y:auto;padding:0 16px calc(24px + var(--safe-b));flex:1;overscroll-behavior:contain}
+@media(min-width:900px){
+  aside{left:12px;right:auto;top:calc(76px + var(--safe-t));bottom:12px;width:380px;height:auto;border:1px solid var(--line);border-radius:20px;transform:none!important}
+  .handle{display:none}.scroller{padding-top:14px}
+}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+h2{font:800 13px/1 Archivo;font-stretch:110%;color:var(--mute);margin:22px 0 10px;letter-spacing:.02em}
+.seg{display:flex;background:var(--raise);border-radius:14px;padding:4px;gap:4px}
+.seg button{flex:1}
+.legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13px}
+.legend span{display:inline-flex;align-items:center;gap:6px;background:var(--raise);padding:4px 10px 4px 8px;border-radius:99px}
+.dot{width:12px;height:12px;border-radius:50%;flex:none;display:inline-block;box-shadow:0 0 0 2px rgba(255,255,255,.18)}
+.line{display:inline-block;width:20px;height:5px;border-radius:3px;flex:none;box-shadow:0 0 0 1.5px rgba(255,255,255,.6)}
+.search{position:relative;margin-top:12px}
+.search svg{position:absolute;left:14px;top:50%;width:18px;height:18px;margin-top:-9px;color:var(--mute)}
+input[type=search]{width:100%;font:inherit;font-size:16px;padding:12px 14px 12px 42px;border:1px solid var(--line);border-radius:14px;background:var(--raise);color:var(--ink);-webkit-appearance:none;appearance:none}
+input::placeholder{color:var(--mute)}
 ul{list-style:none;margin:0;padding:0}
-li.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
-li.row:hover,li.row:focus-visible{background:var(--hover);outline:none}
-li.row b{font-weight:600}
+li.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:3px 12px;align-items:center;padding:12px;margin-bottom:6px;background:var(--raise);border-radius:14px;cursor:pointer;border:1px solid transparent}
+li.row:hover{border-color:var(--line)}
+li.row b{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
-#trails{max-height:340px;overflow-y:auto}
-input[type=search]{width:100%;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-bottom:6px}
-input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
-.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
-.status{font-size:14px;color:var(--mute)}
-.note{font-size:13px;color:var(--mute);border-left:3px solid var(--accent);padding:4px 10px;margin:12px 0}
-.pop h3{font:700 21px/1.1 "Barlow Condensed",sans-serif;margin:0 0 6px}
-.pop .adv{font-size:13px;margin:4px 0 0}
-.pop table{border-collapse:collapse;font-size:13px;margin:8px 0 4px;width:100%}
-.pop td{padding:2px 8px 2px 0;vertical-align:top}
-.pop td:first-child{color:#666;white-space:nowrap}
-.pop .days{display:flex;gap:4px;margin-top:6px}
-.pop .days div{flex:1;text-align:center;font-size:12px;border-radius:6px;padding:3px 2px;color:#fff;line-height:1.25}
-.pop .why{font-size:12px;color:#666;margin-top:6px}
-.pop .est{font-size:11px;color:#8a5a00}
-.seg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;font-size:14px}
-.seg span{width:100%;color:var(--mute)}
-.seg button{flex:1;min-height:44px;font:600 15px Barlow,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
-.seg button[aria-pressed=true]{background:#23302b;color:#fff;border-color:#23302b}
-.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.line{display:inline-block;width:22px;height:5px;border-radius:3px;flex:none}
-.lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 4px;font:600 12px Barlow,sans-serif;color:#1c2124;border-radius:4px}.lbl::before{display:none}
-.pop .src a{margin-right:8px}
-.pop .desc{font-size:13px;margin:6px 0 0}
-.res{font-size:11px;color:#2e7d4f;font-weight:600}
-.pop svg{display:block;width:100%;height:64px;margin-top:4px}
-.leaflet-popup-content{margin:12px 14px;width:290px!important}
-@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 58vh minmax(0,1fr);overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+.tag{font-size:12px;font-weight:800;padding:3px 9px;border-radius:99px;color:#fff;white-space:nowrap;text-shadow:0 1px 1px rgba(0,0,0,.25)}
+.status{font-size:13px;color:var(--mute);margin:8px 0 0}
+.note{font-size:13px;color:var(--mute);background:var(--raise);border-radius:14px;padding:12px 14px;margin:22px 0 0}
+.note b{color:var(--ink)}
+.sym{background:#fff;border-radius:6px;padding:0 5px;font-size:12px}
+.res{font-size:11px;color:#7fe0a6;font-weight:700}
+
+/* Trail card */
+#card{position:fixed;z-index:1200;left:8px;right:8px;bottom:calc(8px + var(--safe-b));max-height:56vh;overflow-y:auto;overscroll-behavior:contain;background:var(--solid);color:var(--ink);border:1px solid var(--line);border-radius:22px;box-shadow:0 18px 50px rgba(0,0,0,.5);padding:16px 18px 18px}
+#card[hidden]{display:none}
+#cardx{position:sticky;top:0;float:right;width:40px;height:40px;margin:-6px -8px 0 8px;border:0;background:var(--raise);border-radius:50%;font-size:22px;line-height:1;cursor:pointer;color:var(--ink)}
+@media(min-width:900px){#card{left:auto;right:12px;top:calc(76px + var(--safe-t));bottom:12px;width:360px;max-height:none}}
+.pop h3{font:900 24px/1.05 Archivo;font-stretch:115%;margin:2px 0 10px}
+.pop .adv{font-size:14px;margin:8px 0 0}
+.pop table{border-collapse:collapse;font-size:14px;margin:12px 0 4px;width:100%}
+.pop td{padding:6px 10px 6px 0;vertical-align:top;border-top:1px solid var(--line)}
+.pop td:first-child{color:var(--mute);white-space:nowrap;font-size:13px}
+.pop .days{display:flex;gap:6px;margin-top:12px}
+.pop .days div{flex:1;text-align:center;font-size:12px;font-weight:700;border-radius:10px;padding:6px 2px;color:#fff;line-height:1.25}
+.pop .why{font-size:12px;color:var(--mute);margin-top:8px}
+.pop .why a,.pop a{color:var(--accent2)}
+.pop .est{font-size:11px;color:var(--accent2)}
+.pop .status{color:var(--mute)}
+.pop .src a{margin-right:10px}
+.pop .desc{font-size:14px;margin:10px 0 0;line-height:1.5}
+.pop svg{display:block;width:100%;height:70px;margin-top:8px}
+.leaflet-popup-content-wrapper,.leaflet-popup-tip{background:var(--solid);color:var(--ink);border:1px solid var(--line)}
+.leaflet-popup-content{margin:14px 16px;width:280px!important}
+.leaflet-container a.leaflet-popup-close-button{color:var(--mute)}
+.leaflet-control-attribution{background:rgba(12,22,19,.7)!important;color:var(--mute)!important;font-size:10px}
+.leaflet-control-attribution a{color:var(--ink)!important}
+.leaflet-control-zoom{display:none}
+.lbl{background:rgba(12,22,19,.82);border:0;box-shadow:none;padding:1px 7px;font:700 11px Archivo;color:#fff;border-radius:99px;white-space:nowrap}.lbl::before{display:none}
 </style>
 </head>
 <body>
-<header>
-  <h1>Sun Valley trail conditions</h1>
-  <p>Estimated from local weather. A guess, not a trail report. Click any trail.</p>
-</header>
-<div id="mapwrap"><div id="map"></div><div id="card" hidden><button id="cardx" aria-label="Close">×</button><div id="cardbody"></div></div></div>
-<aside>
-  <div class="seg" role="group" aria-label="Color trails by">
-    <span>Color trails by</span>
-    <button id="byDiff" aria-pressed="true">Difficulty</button>
-    <button id="byCond" aria-pressed="false">Conditions</button>
+<div id="mapwrap"><div id="map"></div></div>
+<div class="top">
+  <div class="brand">
+    <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff6b2c"/><path d="M4 24l8-11 5 7 3-4 8 8z" fill="#1a0b03"/><circle cx="22" cy="9" r="3" fill="#ffd9a8"/></svg>
+    <div><b>RIDE CHECK</b><small>Sun Valley trail conditions</small></div>
   </div>
-  <div class="legend" id="dlegend"></div>
-  <h2>Conditions</h2>
-  <div class="legend" id="legend"></div>
-  <p class="status" id="status">Loading weather…</p>
-  <p class="status" id="linestatus">Loading trails from OpenStreetMap…</p>
+  <div class="base" role="group" aria-label="Map style">
+    <button id="bTopo" aria-pressed="true">Topo</button>
+    <button id="bSat" aria-pressed="false">Satellite</button>
+  </div>
+</div>
+<div id="card" hidden><button id="cardx" aria-label="Close">×</button><div id="cardbody"></div></div>
+<aside id="sheet">
+  <button class="handle" id="handle" aria-label="Show or hide the trail list"></button>
+  <div class="scroller">
+    <div class="seg" role="group" aria-label="Color trails by">
+      <button id="byDiff" aria-pressed="true">Difficulty</button>
+      <button id="byCond" aria-pressed="false">Conditions</button>
+    </div>
+    <div class="legend" id="dlegend"></div>
+    <div class="legend" id="legend"></div>
+    <div class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M20 20l-4.5-4.5"/></svg>
+      <input type="search" id="q" placeholder="Find a trail" aria-label="Find a trail">
+    </div>
+    <p class="status" id="status">Loading weather…</p>
+    <p class="status" id="linestatus">Loading trails…</p>
 
-  <h2>Trails</h2>
-  <input type="search" id="q" placeholder="Find a trail" aria-label="Find a trail">
-  <ul id="trails"></ul>
-  <p class="status" id="missing"></p>
+    <h2>Trails</h2>
+    <ul id="trails"></ul>
+    <p class="status" id="missing"></p>
 
-  <h2>Weather areas</h2>
-  <ul id="zones"></ul>
+    <h2>Weather areas</h2>
+    <ul id="zones"></ul>
 
-  <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+    <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+  </div>
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
@@ -223,10 +269,23 @@ async function loadWeather(){
 }
 
 // ================= Map =================
-const map = L.map('map', {renderer: L.canvas({tolerance:8})}).setView([43.66,-114.42], 11);
-L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+const map = L.map('map', {renderer: L.canvas({tolerance:8}), zoomControl:false}).setView([43.62,-114.42], 10);
+const ATTR = 'Tiles &copy; Esri | Weather &amp; elevation: <a href="https://open-meteo.com">Open-Meteo</a> | Trails &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
+const SAT = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:18, attribution:ATTR});
+const TOPO = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
   maxZoom:18, attribution:'Tiles &copy; Esri | Weather &amp; elevation: <a href="https://open-meteo.com">Open-Meteo</a> | Trails &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-}).addTo(map);
+});
+function setBase(b){
+  (b === 'sat' ? TOPO : SAT).remove(); (b === 'sat' ? SAT : TOPO).addTo(map);
+  document.getElementById('bTopo').setAttribute('aria-pressed', b !== 'sat');
+  document.getElementById('bSat').setAttribute('aria-pressed', b === 'sat');
+  try { localStorage.setItem('sv-base', b); } catch {}
+}
+let base0 = 'topo'; try { base0 = localStorage.getItem('sv-base') || 'topo'; } catch {}
+setBase(base0);
+document.getElementById('bTopo').addEventListener('click', () => setBase('topo'));
+document.getElementById('bSat').addEventListener('click', () => setBase('sat'));
+
 
 const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const inch = v => v.toFixed(2) + ' in';
@@ -435,7 +494,7 @@ function trailHTML(t, prof, err){
     ${I?.up != null || I?.down != null ? `<tr><td>Climb / descent</td><td>${I.up != null ? I.up.toLocaleString() + ' ft up' : ''}${I.up != null && I.down != null ? ', ' : ''}${I.down != null ? I.down.toLocaleString() + ' ft down' : ''} <span class="status" style="font-size:11px">(published)</span></td></tr>` : ''}
     <tr><td>${I?.up != null ? 'Terrain model' : 'Elevation gain'}</td><td>${prof ? `${ft(prof.up)} up, ${ft(prof.down)} down <span class="est">(approx.)</span>` : pending}</td></tr>
     <tr><td>High / low</td><td>${prof ? `${ft(prof.hi)} / ${ft(prof.lo)}` : ''}</td></tr>
-    <tr><td>Difficulty</td><td>${d ? `<b style="color:${d.color}">${d.sym}</b> ${d.label} <span class="${d.est?'est':'status'}" style="font-size:11px">(${esc(d.src)})</span>` : pending}</td></tr>
+    <tr><td>Difficulty</td><td>${d ? `<b class="sym" style="color:${d.color}">${d.sym}</b> ${d.label} <span class="${d.est?'est':'status'}" style="font-size:11px">(${esc(d.src)})</span>` : pending}</td></tr>
     <tr><td>Trail type</td><td>${ty ? `${ty.label} <span class="${ty.est?'est':'status'}" style="font-size:11px">(${esc(ty.src)})</span>` : pending}</td></tr>
     ${t.tags.surface ? `<tr><td>Surface</td><td>${esc(t.tags.surface)}</td></tr>` : ''}
   </table>
@@ -463,6 +522,7 @@ function setColorBy(m){
   try { localStorage.setItem('sv-colorby', m); } catch {}
   $('byDiff').setAttribute('aria-pressed', m === 'diff'); $('byCond').setAttribute('aria-pressed', m === 'cond');
   $('dlegend').style.display = m === 'diff' ? '' : 'none';
+  $('legend').style.display = m === 'cond' ? '' : 'none';
   for (const t of trails) t.layers.forEach(l => l.setStyle({color: lineColor(t)}));
 }
 $('dlegend').innerHTML = [['green','Easy'],['blue','Intermediate'],['black','Difficult'],['none','Not rated']]
@@ -471,7 +531,7 @@ $('byDiff').addEventListener('click', () => setColorBy('diff'));
 $('byCond').addEventListener('click', () => setColorBy('cond'));
 setColorBy(colorBy);
 
-let halo = null;
+let halo = null, casings = null;
 function unhighlight(){
   if (selected) selected.layers.forEach(l => l.setStyle({weight:3}));
   if (halo){ halo.remove(); halo = null; }
@@ -484,16 +544,20 @@ function highlight(t){
   t.layers.forEach(l => { l.setStyle({weight:6}); l.bringToFront(); });
 }
 // Trail details open in a card over the map; the map zooms so the whole trail shows beside it.
-function closeCard(){ $('card').hidden = true; unhighlight(); }
+const sheet = $('sheet');
+$('handle').addEventListener('click', () => sheet.classList.toggle('open'));
+$('q').addEventListener('focus', () => sheet.classList.add('open'));
+function closeCard(){ if ($('card').hidden) return; $('card').hidden = true; sheet.classList.remove('away'); unhighlight(); }
 $('cardx').addEventListener('click', closeCard);
 async function openTrail(t){
   map.closePopup();
   $('cardbody').innerHTML = trailHTML(t, profCache[t.id]);
   $('card').hidden = false; $('card').scrollTop = 0;
+  sheet.classList.remove('open'); sheet.classList.add('away');
   highlight(t);
-  const wide = innerWidth > 800, c = $('card');
+  const wide = innerWidth >= 900, c = $('card');
   map.fitBounds(L.latLngBounds(t.lines.flat()), {maxZoom:16,
-    paddingTopLeft:[24, 24],
+    paddingTopLeft: wide ? [404, 90] : [24, 84],
     paddingBottomRight: wide ? [c.offsetWidth + 36, 24] : [24, c.offsetHeight + 24]});
   if (profCache[t.id]) return;
   try { const p = await profile(t); if (selected === t) $('cardbody').innerHTML = trailHTML(t, p); }
@@ -502,6 +566,9 @@ async function openTrail(t){
 map.on('click', closeCard);
 
 function drawTrails(){
+  if (!casings){
+    casings = L.layerGroup(trails.flatMap(t => t.lines.map(g => L.polyline(g, {weight: t.name ? 6 : 5, color:'#fff', opacity:.75, interactive:false})))).addTo(map);
+  }
   for (const t of trails){
     if (!t.layers.length){
       t.layers = t.lines.map(g => L.polyline(g, {weight:3, opacity: t.name ? .95 : .6, dashArray: t.name ? null : '4 5'})
@@ -530,7 +597,7 @@ function renderTrailList(){
     .sort((a,b) => RIDE_ORDER.indexOf(statusOf(a.zone)) - RIDE_ORDER.indexOf(statusOf(b.zone)) || !!b.info - !!a.info || a.name.localeCompare(b.name));
   $('trails').innerHTML = named.map(t => { const k = statusOf(t.zone);
     const d = t.info?.diff ? DIFF_R[t.info.diff] : null;
-    return `<li class="row" tabindex="0" data-t="${t.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(t.name)}</b>${tag(k)}<small>${d ? `<b style="color:${d.color}">${d.sym}</b> ${esc(t.info.diff)}${t.info.type ? ', ' + esc(t.info.type).toLowerCase() : ''} · ` : ''}${mi(t.lengthM)} · ${esc(t.zone.name)}${t.info ? ' · <span class="res">researched</span>' : ''}</small></li>`; }).join('')
+    return `<li class="row" tabindex="0" data-t="${t.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(t.name)}</b>${tag(k)}<small>${d ? `<b class="sym" style="color:${d.color}">${d.sym}</b> ${esc(t.info.diff)}${t.info.type ? ', ' + esc(t.info.type).toLowerCase() : ''} · ` : ''}${mi(t.lengthM)} · ${esc(t.zone.name)}${t.info ? ' · <span class="res">researched</span>' : ''}</small></li>`; }).join('')
     || `<li class="status">${trails.length ? 'No trails match.' : ''}</li>`;
   if (trails.length){
     const found = new Set(trails.map(t => t.info).filter(Boolean));
@@ -539,7 +606,7 @@ function renderTrailList(){
   }
 }
 $('q').addEventListener('input', renderTrailList);
-$('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li){ openTrail(trails.find(t => t.id === +li.dataset.t)); if (innerWidth <= 800) $('mapwrap').scrollIntoView({behavior:'smooth'}); } });
+$('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li){ $('q').blur(); openTrail(trails.find(t => t.id === +li.dataset.t)); } });
 
 async function loadTrails(){
   try {
@@ -573,7 +640,7 @@ async function loadTrails(){
 // ================= Weather areas =================
 function drawZones(){
   for (const z of ZONES){
-    if (!zoneMarkers[z.id]) zoneMarkers[z.id] = L.circleMarker([z.lat,z.lon],{radius:9,weight:3,color:'#1c2124',fillOpacity:1}).addTo(map)
+    if (!zoneMarkers[z.id]) zoneMarkers[z.id] = L.circleMarker([z.lat,z.lon],{radius:9,weight:3,color:'#fff',fillOpacity:1}).addTo(map)
       .bindPopup(() => `<div class="pop"><h3>${esc(z.name)} area</h3>${conditionHTML(z)}</div>`, {maxWidth:320});
     zoneMarkers[z.id].setStyle({fillColor:S[statusOf(z)].color});
   }
@@ -583,7 +650,7 @@ function drawZones(){
       return `<li class="row" tabindex="0" data-z="${z.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(z.name)}</b>${tag(k)}<small>${esc(next)}</small></li>`; }).join('');
 }
 $('zones').addEventListener('click', e => { const li = e.target.closest('li[data-z]'); if (!li) return;
-  const z = ZONES.find(z => z.id === li.dataset.z); map.setView([z.lat,z.lon], 13); zoneMarkers[z.id].openPopup(); });
+  const z = ZONES.find(z => z.id === li.dataset.z); sheet.classList.remove('open'); map.setView([z.lat,z.lon], 13); zoneMarkers[z.id].openPopup(); });
 for (const id of ['zones','trails']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.click(); });
 
 drawZones();
