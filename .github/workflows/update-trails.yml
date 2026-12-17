@@ -2,7 +2,7 @@ name: Update trail lines
 on:
   workflow_dispatch:
   push:
-    paths: [scripts/fetch_trails.py, .github/workflows/update-trails.yml]
+    paths: [scripts/fetch_trails.py, regions.js, .github/workflows/update-trails.yml]
   schedule:
     - cron: "17 9 * * 1"   # Mondays
 permissions:
@@ -13,8 +13,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 scripts/fetch_trails.py
-      - run: |
+      - if: always()
+        run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add trails-osm.json
+          git add trails-*.json
           git diff --cached --quiet || (git commit -m "Update trail lines from OpenStreetMap" && git push)

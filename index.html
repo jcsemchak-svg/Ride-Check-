@@ -52,6 +52,10 @@ aside.away,body.fs aside{transform:translateY(100%)!important}
 }
 @media(prefers-reduced-motion:reduce){aside{transition:none}}
 h2{font:800 13px/1 Archivo;font-stretch:110%;color:var(--mute);margin:22px 0 10px;letter-spacing:.02em}
+.areas{display:flex;gap:8px;overflow-x:auto;margin:0 -16px 12px;padding:0 16px;scrollbar-width:none}
+.areas::-webkit-scrollbar{display:none}
+.areas button{flex:none;min-height:40px;padding:0 16px;border-radius:99px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:700;font-size:14px;cursor:pointer;white-space:nowrap}
+.areas button[aria-pressed=true]{background:var(--ink);color:var(--solid);border-color:var(--ink)}
 .seg{display:flex;background:var(--raise);border-radius:14px;padding:4px;gap:4px}
 .seg button{flex:1}
 .legend{display:flex;flex-wrap:wrap;gap:6px;margin-top:10px;font-size:13px}
@@ -114,7 +118,7 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
 <div class="top">
   <div class="brand">
     <svg viewBox="0 0 32 32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#ff6b2c"/><path d="M4 24l8-11 5 7 3-4 8 8z" fill="#1a0b03"/><circle cx="22" cy="9" r="3" fill="#ffd9a8"/></svg>
-    <div><b>RIDE CHECK</b><small>Sun Valley trail conditions</small></div>
+    <div><b>RIDE CHECK</b><small id="sub">Trail conditions</small></div>
   </div>
   <button class="fsb" id="fsb" style="order:3" aria-label="Full-screen map" aria-pressed="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path id="fsi" d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
   <button class="fsb" id="bBase" aria-label="Switch to satellite map"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 13l9 5 9-5"/></svg><span id="bBaseL">Sat</span></button>
@@ -124,6 +128,7 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
 <aside id="sheet">
   <button class="handle" id="handle" aria-label="Show or hide the trail list"></button>
   <div class="scroller">
+    <div class="areas" id="areas" role="group" aria-label="Area"></div>
     <div class="seg" role="group" aria-label="Color trails by">
       <button id="byDiff" aria-pressed="true">Difficulty</button>
       <button id="byCond" aria-pressed="false">Conditions</button>
@@ -144,11 +149,12 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
     <h2>Weather areas</h2>
     <ul id="zones"></ul>
 
-    <div class="note"><b>What's an estimate.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified estimates. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+    <div class="note"><b>What's an estimate.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified estimates. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for the main trails in each area (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
   </div>
 </aside>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="regions.js"></script>
 <script src="trails.js"></script>
 <script>
 {
@@ -170,19 +176,12 @@ const RIDE_ORDER = ['tacky','dry','dusty','frozen','soft','muddy','thawing','rai
 
 // ================= Weather areas (soil and exposure per the doc's table; GUESSES) =================
 // soil: DG | GRAVEL_LOAM | SHALE_LOAM | CLAY.  exp: exposure multiplier (south 1.2, E/W 1.0, north 0.7, x0.7 if forested)
-const ZONES = [
-  {id:'galena',   name:'Galena Lodge',             lat:43.8727, lon:-114.6556, elevFt:7300, soil:'DG',          exp:0.85, aspect:'Mixed, partly forested'},
-  {id:'harriman', name:'Harriman / north valley',  lat:43.8000, lon:-114.5200, elevFt:6600, soil:'DG',          exp:1.0,  aspect:'Mixed, open'},
-  {id:'baldy',    name:'Bald Mountain',            lat:43.6650, lon:-114.4030, elevFt:7400, soil:'GRAVEL_LOAM', exp:0.49, aspect:'North, forested'},
-  {id:'adams',    name:'Adams Gulch',              lat:43.7170, lon:-114.3900, elevFt:6100, soil:'GRAVEL_LOAM', exp:1.2,  aspect:'South (Sunnyside), open'},
-  {id:'fox',      name:'Fox Creek / Oregon Gulch', lat:43.7400, lon:-114.4100, elevFt:6200, soil:'GRAVEL_LOAM', exp:0.7,  aspect:'East and west, forested'},
-  {id:'corral',   name:'Corral Creek / Trail Creek',lat:43.7000,lon:-114.3200, elevFt:6200, soil:'SHALE_LOAM',  exp:1.0,  aspect:'East and west, open sage'},
-  {id:'dollar',   name:'Dollar / Elkhorn',         lat:43.6850, lon:-114.3450, elevFt:6100, soil:'SHALE_LOAM',  exp:1.1,  aspect:'Mostly open (estimate)'},
-  {id:'greenhorn',name:'Greenhorn Gulch',          lat:43.6250, lon:-114.4500, elevFt:6000, soil:'GRAVEL_LOAM', exp:0.85, aspect:'Mixed (estimate)'},
-  {id:'croy',     name:'Croy Canyon (Hailey)',     lat:43.5300, lon:-114.3700, elevFt:5600, soil:'SHALE_LOAM',  exp:1.2,  aspect:'South, open sage'},
-  {id:'carbonate',name:'Carbonate Mtn (Hailey)',   lat:43.5250, lon:-114.3300, elevFt:5800, soil:'SHALE_LOAM',  exp:0.9,  aspect:'Mixed (estimate)'},
-  {id:'quigley',  name:'Quigley (Hailey)',         lat:43.5200, lon:-114.2850, elevFt:5600, soil:'CLAY',        exp:1.2,  aspect:'South, valley bench'}
-];
+const REGIONS = window.REGIONS;
+let regionId = location.hash.slice(1);
+if (!REGIONS.some(r => r.id === regionId)){ try { regionId = localStorage.getItem('rc-region') || ''; } catch {} }
+const REGION = REGIONS.find(r => r.id === regionId) || REGIONS[0];
+try { localStorage.setItem('rc-region', REGION.id); } catch {}
+const ZONES = REGION.zones;
 const SOIL_NAME = {DG:'Decomposed granite', GRAVEL_LOAM:'Gravelly loam', SHALE_LOAM:'Shale / siltstone loam', CLAY:'Clay / loess'};
 
 // ================= Condition model (from the doc; all numbers are GUESSES to tune) =================
@@ -263,7 +262,7 @@ async function loadWeather(){
     daily:'precipitation_sum,rain_sum,showers_sum,temperature_2m_max,temperature_2m_min,cloud_cover_mean,wind_speed_10m_max',
     hourly:'temperature_2m',
     current:'temperature_2m,snow_depth,precipitation,is_day',
-    past_days:14, forecast_days:4, timezone:'America/Boise',
+    past_days:14, forecast_days:4, timezone:REGION.tz,
     temperature_unit:'fahrenheit', precipitation_unit:'inch', wind_speed_unit:'mph'
   });
   const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
@@ -281,7 +280,16 @@ async function loadWeather(){
 }
 
 // ================= Map =================
-const map = L.map('map', {renderer: L.canvas({tolerance:8}), zoomControl:false}).setView([43.62,-114.42], 10);
+document.getElementById('sub').textContent = REGION.sub;
+document.title = 'Ride Check · ' + REGION.name;
+document.getElementById('areas').innerHTML = REGIONS.map(r => `<button data-r="${r.id}" aria-pressed="${r.id === REGION.id}">${r.name}</button>`).join('');
+document.getElementById('areas').addEventListener('click', e => {
+  const b = e.target.closest('button[data-r]'); if (!b || b.dataset.r === REGION.id) return;
+  try { localStorage.setItem('rc-region', b.dataset.r); } catch {}
+  location.hash = b.dataset.r; location.reload();
+});
+addEventListener('hashchange', () => { if (REGIONS.some(r => r.id === location.hash.slice(1)) && location.hash.slice(1) !== REGION.id) location.reload(); });
+const map = L.map('map', {renderer: L.canvas({tolerance:8}), zoomControl:false}).setView(REGION.center, REGION.zoom);
 const ATTR = 'Tiles &copy; Esri | Weather &amp; elevation: <a href="https://open-meteo.com">Open-Meteo</a> | Trails &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors';
 const SAT = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {maxZoom:18, attribution:ATTR});
 const TOPO = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
@@ -327,12 +335,13 @@ function conditionHTML(z){
 }
 
 // ================= Trails from OpenStreetMap =================
-const BBOX = '43.42,-114.75,43.95,-114.20';
-const OVERPASS = `[out:json][timeout:60];(
+const BBOX = REGION.bbox;
+const OVERPASS_Q = `[out:json][timeout:60];(
   way["highway"~"^(path|bridleway|cycleway)$"]["bicycle"!="no"]["access"!~"^(private|no)$"]["surface"!~"^(asphalt|paved|concrete)$"](${BBOX});
   way["highway"="track"]["mtb:scale"](${BBOX});
   way["highway"="track"]["mtb:scale:imba"](${BBOX});
 );out tags geom;`;
+const OVERPASS = OVERPASS_Q.replaceAll('${BBOX}', BBOX);
 const OVERPASS_URLS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
 let trails = [], selected = null;
 
@@ -395,7 +404,7 @@ function buildTrails(ways){
 
 // ---------- Researched trail details (trails.js) ----------
 const norm = s => s.toLowerCase().replace(/['\u2019]/g,'').replace(/&/g,' and ').replace(/#\s*\d+/g,' ').replace(/\b(trail|trails|tr|the)\b\.?/g,' ').replace(/[^a-z0-9]+/g,' ').trim();
-const INFO = window.TRAIL_INFO || [], INFO_BY = {};
+const INFO = (window.TRAIL_INFO || []).filter(i => (i.region || 'sun-valley') === REGION.id), INFO_BY = {};
 for (const info of INFO) for (const n of info.names) INFO_BY[norm(n)] ??= info;
 const DIFF_R = {
   'Easy':{color:'#2e9e5b', sym:'●'}, 'Easy/Intermediate':{color:'#2f6fd6', sym:'●■'}, 'Intermediate':{color:'#2f6fd6', sym:'■'},
@@ -707,10 +716,11 @@ async function loadTrails(){
     let ways;
     let errs = [];
     try { // copy saved in this site by a weekly GitHub Action
-      const r = await fetch('trails-osm.json', {cache:'no-cache'});
+      let r = await fetch(`trails-${REGION.id}.json`, {cache:'no-cache'});
+      if (!r.ok && REGION.id === 'sun-valley') r = await fetch('trails-osm.json', {cache:'no-cache'});
       if (r.ok){ const j = await r.json(); ways = j.ways; PARKING = j.parking || []; }
     } catch (e) { errs.push('saved copy ' + e.message); }
-    if (!ways){ try { const c = JSON.parse(localStorage.getItem('sv-trails-v2') || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {} }
+    if (!ways){ try { const c = JSON.parse(localStorage.getItem('rc-trails-' + REGION.id) || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {} }
     if (!ways){
       let json;
       for (const url of OVERPASS_URLS){
@@ -723,7 +733,7 @@ async function loadTrails(){
       }
       if (!ways && !json) throw new Error(errs.join('; '));
       if (!ways) ways = json.elements.filter(w => w.geometry).map(w => ({tags:{...w.tags, _id:w.id}, geom:w.geometry.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5)])}));
-      try { localStorage.setItem('sv-trails-v2', JSON.stringify({t:Date.now(), d:ways})); } catch {}
+      try { localStorage.setItem('rc-trails-' + REGION.id, JSON.stringify({t:Date.now(), d:ways})); } catch {}
     }
     trails = buildTrails(ways);
     $('linestatus').textContent = `${trails.filter(t=>t.name).length} named trails, plus unnamed segments (dashed). Tap one for details.`;
@@ -750,7 +760,7 @@ for (const id of ['zones','trails']) $(id).addEventListener('keydown', e => { if
 
 drawZones();
 loadWeather().then(ws => {
-  ws.forEach((w, i) => { results[ZONES[i].id] = evaluate(ZONES[i], w); });
+  ws.slice(0, ZONES.length).forEach((w, i) => { results[ZONES[i].id] = evaluate(ZONES[i], w); });
   $('status').textContent = 'Updated ' + new Date().toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'}) + '.';
   drawZones(); drawTrails();
 }).catch(err => { $('status').textContent = 'Weather did not load: ' + err.message; });
