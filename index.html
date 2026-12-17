@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sun Valley trail conditions</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f6f3ec,#15181a);--panel:light-dark(#fff,#1e2326);--ink:light-dark(#1c2124,#eef0f0);--mute:light-dark(#5d666b,#9aa4a8);--line:light-dark(#e2ddd2,#30373b);--hover:light-dark(#f1ede4,#262c30);--accent:#d8572a}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif;display:grid;grid-template-columns:minmax(0,1fr) 370px;grid-template-rows:auto minmax(0,1fr);overflow:hidden}
+header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 16px;background:#23302b;color:#f3efe4}
+h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0}
+header p{margin:0;font-size:14px;color:#c9d2c8}
+#map{height:100%}
+aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px 24px}
+h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:20px 0 8px}
+h2:first-child{margin-top:0}
+.legend{display:grid;grid-template-columns:1fr 1fr;gap:4px 12px;font-size:14px}
+.legend span{display:flex;align-items:center;gap:6px}
+.dot{width:14px;height:14px;border-radius:50%;border:2px solid rgba(0,0,0,.35);flex:none;display:inline-block}
+ul{list-style:none;margin:0;padding:0}
+li.row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:2px 10px;align-items:center;padding:8px 6px;border-bottom:1px solid var(--line);cursor:pointer;border-radius:6px}
+li.row:hover,li.row:focus-visible{background:var(--hover);outline:none}
+li.row b{font-weight:600}
+li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
+#trails{max-height:340px;overflow-y:auto}
+input[type=search]{width:100%;font:inherit;font-size:16px;padding:9px 12px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);margin-bottom:6px}
+input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
+.tag{font-size:13px;font-weight:600;padding:2px 8px;border-radius:99px;color:#fff;white-space:nowrap}
+.status{font-size:14px;color:var(--mute)}
+.note{font-size:13px;color:var(--mute);border-left:3px solid var(--accent);padding:4px 10px;margin:12px 0}
+.pop h3{font:700 21px/1.1 "Barlow Condensed",sans-serif;margin:0 0 6px}
+.pop .adv{font-size:13px;margin:4px 0 0}
+.pop table{border-collapse:collapse;font-size:13px;margin:8px 0 4px;width:100%}
+.pop td{padding:2px 8px 2px 0;vertical-align:top}
+.pop td:first-child{color:#666;white-space:nowrap}
+.pop .days{display:flex;gap:4px;margin-top:6px}
+.pop .days div{flex:1;text-align:center;font-size:12px;border-radius:6px;padding:3px 2px;color:#fff;line-height:1.25}
+.pop .why{font-size:12px;color:#666;margin-top:6px}
+.pop .est{font-size:11px;color:#8a5a00}
+.pop svg{display:block;width:100%;height:64px;margin-top:4px}
+.leaflet-popup-content{margin:12px 14px;width:290px!important}
+@media(max-width:800px){body{grid-template-columns:1fr;grid-template-rows:auto 58vh minmax(0,1fr);overflow:auto}aside{border-left:0;border-top:1px solid var(--line)}}
+</style>
+</head>
+<body>
+<header>
+  <h1>Sun Valley trail conditions</h1>
+  <p>Estimated from local weather. A guess, not a trail report. Click any trail.</p>
+</header>
+<div id="map"></div>
+<aside>
+  <h2>Conditions</h2>
+  <div class="legend" id="legend"></div>
+  <p class="status" id="status">Loading weather…</p>
+
+  <h2>Trails</h2>
+  <input type="search" id="q" placeholder="Find a trail" aria-label="Find a trail">
+  <p class="status" id="linestatus">Loading trails from OpenStreetMap…</p>
+  <ul id="trails"></ul>
+
+  <h2>Weather areas</h2>
+  <ul id="zones"></ul>
+
+  <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty and trail type come from OpenStreetMap tags when a mapper added them; otherwise they're estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+</aside>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script>
+{
+// ================= Statuses (mud levels from the condition model doc) =================
+const S = {
+  dry:      {label:'Dry',       color:'#d98b2b', adv:'Ride. Firm.'},
+  dusty:    {label:'Dusty',     color:'#e6b25a', adv:'Ride. Loose and dusty after a long dry, hot spell.'},
+  tacky:    {label:'Tacky',     color:'#2e9e5b', adv:'Ride. Best traction, no tire marks.'},
+  soft:     {label:'Soft',      color:'#b8a21f', adv:'Ride with care; tires leave light marks. Skip clay trails.'},
+  muddy:    {label:'Muddy',     color:'#8a5a2b', adv:'Stay off. Ruts form and mud packs tires.'},
+  saturated:{label:'Saturated', color:'#4e2f17', adv:'Stay off; likely closed. Standing water and erosion.'},
+  frozen:   {label:'Frozen',    color:'#3d7fc1', adv:'Ride early, before it thaws. Wet ground frozen firm.'},
+  thawing:  {label:'Thawing',   color:'#a0522d', adv:'Stay off. Thawing surface turns to mud and ruts.'},
+  raining:  {label:'Raining',   color:'#5b6d8a', adv:'Raining now. Wait it out.'},
+  snow:     {label:'Snow',      color:'#9fb3d1', adv:'Snow on the trail. Fat bike or skis.'},
+  unknown:  {label:'No data',   color:'#8a8f93', adv:'Weather did not load.'}
+};
+const RIDE_ORDER = ['tacky','dry','dusty','frozen','soft','muddy','thawing','raining','saturated','snow','unknown'];
+
+// ================= Weather areas (soil and exposure per the doc's table; GUESSES) =================
+// soil: DG | GRAVEL_LOAM | SHALE_LOAM | CLAY.  exp: exposure multiplier (south 1.2, E/W 1.0, north 0.7, x0.7 if forested)
+const ZONES = [
+  {id:'galena',   name:'Galena Lodge',             lat:43.8727, lon:-114.6556, elevFt:7300, soil:'DG',          exp:0.85, aspect:'Mixed, partly forested'},
+  {id:'harriman', name:'Harriman / north valley',  lat:43.8000, lon:-114.5200, elevFt:6600, soil:'DG',          exp:1.0,  aspect:'Mixed, open'},
+  {id:'baldy',    name:'Bald Mountain',            lat:43.6650, lon:-114.4030, elevFt:7400, soil:'GRAVEL_LOAM', exp:0.49, aspect:'North, forested'},
+  {id:'adams',    name:'Adams Gulch',              lat:43.7170, lon:-114.3900, elevFt:6100, soil:'GRAVEL_LOAM', exp:1.2,  aspect:'South (Sunnyside), open'},
+  {id:'fox',      name:'Fox Creek / Oregon Gulch', lat:43.7400, lon:-114.4100, elevFt:6200, soil:'GRAVEL_LOAM', exp:0.7,  aspect:'East and west, forested'},
+  {id:'corral',   name:'Corral Creek / Trail Creek',lat:43.7000,lon:-114.3200, elevFt:6200, soil:'SHALE_LOAM',  exp:1.0,  aspect:'East and west, open sage'},
+  {id:'dollar',   name:'Dollar / Elkhorn',         lat:43.6850, lon:-114.3450, elevFt:6100, soil:'SHALE_LOAM',  exp:1.1,  aspect:'Mostly open (guess, not in doc)'},
+  {id:'greenhorn',name:'Greenhorn Gulch',          lat:43.6250, lon:-114.4500, elevFt:6000, soil:'GRAVEL_LOAM', exp:0.85, aspect:'Mixed (guess, not in doc)'},
+  {id:'croy',     name:'Croy Canyon (Hailey)',     lat:43.5300, lon:-114.3700, elevFt:5600, soil:'SHALE_LOAM',  exp:1.2,  aspect:'South, open sage'},
+  {id:'carbonate',name:'Carbonate Mtn (Hailey)',   lat:43.5250, lon:-114.3300, elevFt:5800, soil:'SHALE_LOAM',  exp:0.9,  aspect:'Mixed (guess, not in doc)'},
+  {id:'quigley',  name:'Quigley (Hailey)',         lat:43.5200, lon:-114.2850, elevFt:5600, soil:'CLAY',        exp:1.2,  aspect:'South, valley bench'}
+];
+const SOIL_NAME = {DG:'Decomposed granite', GRAVEL_LOAM:'Gravelly loam', SHALE_LOAM:'Shale / siltstone loam', CLAY:'Clay / loess'};
+
+// ================= Condition model (from the doc; all numbers are GUESSES to tune) =================
+const P = {
+  base: {DG:0.50, GRAVEL_LOAM:0.20, SHALE_LOAM:0.12, CLAY:0.08}, // in/day drying on a sunny 60°F day
+  cap: 2.0,               // max wetness, in
+  meltPerDegF: 0.05,      // in of snowmelt per °F of daily mean temp above 32
+  snowDepthIn: 2,         // snow on trail above this depth
+  sweSnowIn: 0.5,         // or tracked snow-water above this
+  seedDensity: 0.25       // snow depth -> water, for snow older than the data window
+};
+const tempF = t => t < 40 ? 0.3 : t < 55 ? 0.6 : t < 70 ? 1.0 : t < 85 ? 1.4 : 1.7;
+const skyF  = c => c < 30 ? 1.0 : c < 70 ? 0.85 : 0.6;
+function level(w, soil){
+  if (w > 0.5) return 'saturated';
+  if (w > (soil === 'DG' ? 0.25 : 0.15)) return 'muddy';
+  if (w >= 0.05) return 'soft';
+  if (w >= 0.005) return 'tacky';
+  return 'dry';
+}
+// One day of weather: {precip, rain, tmax, tmin, cloud, wind} in inches, °F, %, mph
+function step(s, d, z){
+  let rain = Math.max(0, d.rain);
+  if ((z.soil === 'DG' || z.soil === 'GRAVEL_LOAM') && rain > 0.5) rain = 0.5 + (rain - 0.5) / 2;
+  s.swe += Math.max(0, d.precip - d.rain);
+  const melt = Math.min(s.swe, P.meltPerDegF * Math.max(0, (d.tmax + d.tmin) / 2 - 32));
+  s.swe -= melt;
+  const dry = d.tmax <= 32 || s.swe > 0.1 ? 0
+    : P.base[z.soil] * tempF(d.tmax) * skyF(d.cloud) * z.exp * (d.wind > 10 ? 1.15 : 1);
+  s.w = Math.min(P.cap, Math.max(0, s.w + rain + melt - dry));
+  s.dryDays = rain + melt > 0.02 ? 0 : s.dryDays + 1;
+  s.hotDays = d.tmax > 80 ? s.hotDays + 1 : 0;
+  return s;
+}
+// ctx (now only): snowIn, rainLastHr, tempNow, min12, frozen48, isDay
+function rate(s, z, ctx = {}){
+  const why = [];
+  if ((ctx.snowIn ?? 0) > P.snowDepthIn || s.swe >= P.sweSnowIn){
+    why.push(ctx.snowIn != null ? `about ${Math.round(ctx.snowIn)} in of snow modeled` : 'snowpack from recent storms');
+    return {key:'snow', why};
+  }
+  if ((ctx.rainLastHr ?? 0) > 0.05) return {key:'raining', why:['rain in the last hour']};
+  const lv = level(s.w, z.soil);
+  why.push(`wetness ${s.w.toFixed(2)} in`, `${s.dryDays} day${s.dryDays===1?'':'s'} since real rain or melt`);
+  if (ctx.tempNow != null){
+    if (ctx.min12 <= 28 && ctx.tempNow <= 32 && s.w >= 0.05) return {key:'frozen', why:['hard freeze overnight, still below 32°F', ...why]};
+    if (ctx.frozen48 && ctx.tempNow > 34 && ctx.isDay && z.soil !== 'DG' && s.w >= 0.05) return {key:'thawing', why:['froze in the last 2 days, now above 34°F', ...why]};
+  }
+  if (lv === 'dry' && s.dryDays >= 14 && s.hotDays >= 3) return {key:'dusty', why};
+  return {key:lv, why};
+}
+function evaluate(z, wx){
+  const d = wx.daily, T = wx.todayIdx;
+  const day = i => ({precip:d.precipitation_sum[i]??0, rain:(d.rain_sum[i]??0)+(d.showers_sum[i]??0),
+    tmax:d.temperature_2m_max[i]??40, tmin:d.temperature_2m_min[i]??30, cloud:d.cloud_cover_mean?.[i]??50, wind:d.wind_speed_10m_max[i]??0});
+  const s = {w:0, swe:0, dryDays:0, hotDays:0};
+  for (let i = 0; i < T; i++) step(s, day(i), z);
+  if (wx.snowIn) s.swe = Math.max(s.swe, wx.snowIn * P.seedDensity);
+  const t = day(T), frac = wx.dayFrac;
+  const nowS = step({...s}, {...t, precip:t.precip*frac, rain:t.rain*frac, tmax: wx.tempNow ?? t.tmax}, z);
+  const now = rate(nowS, z, wx);
+  const outlook = [], f = {...s};
+  for (let i = T; i < d.time.length; i++){
+    step(f, day(i), z);
+    const r = rate(f, z, i === T ? {snowIn: wx.snowIn} : {});
+    if (day(i).tmax <= 32 && r.key !== 'snow' && f.w >= 0.05) r.key = 'frozen';
+    outlook.push({date:d.time[i], key:r.key});
+  }
+  const sum = (a,b) => d.precipitation_sum.slice(Math.max(0,a),b).reduce((x,y)=>x+(y??0),0);
+  return {now, outlook, w:nowS.w, p24:d.precipitation_sum[T-1]??0, p7:sum(T-7,T), pNext:sum(T+1,d.time.length), tmin:t.tmin, tmax:t.tmax, tempNow:wx.tempNow};
+}
+
+// ================= Weather (Open-Meteo, free, no key, CC BY 4.0) =================
+async function loadWeather(){
+  const q = new URLSearchParams({
+    latitude: ZONES.map(z=>z.lat).join(','), longitude: ZONES.map(z=>z.lon).join(','),
+    elevation: ZONES.map(z=>Math.round(z.elevFt*0.3048)).join(','),
+    daily:'precipitation_sum,rain_sum,showers_sum,temperature_2m_max,temperature_2m_min,cloud_cover_mean,wind_speed_10m_max',
+    hourly:'temperature_2m',
+    current:'temperature_2m,snow_depth,precipitation,is_day',
+    past_days:14, forecast_days:4, timezone:'America/Boise',
+    temperature_unit:'fahrenheit', precipitation_unit:'inch', wind_speed_unit:'mph'
+  });
+  const r = await fetch('https://api.open-meteo.com/v1/forecast?' + q);
+  if (!r.ok) throw new Error('Open-Meteo ' + r.status);
+  const j = await r.json();
+  return (Array.isArray(j) ? j : [j]).map(x => {
+    const c = x.current, unit = x.current_units?.snow_depth || 'm';
+    const sd = c.snow_depth == null ? null : c.snow_depth * (unit === 'ft' ? 12 : unit === 'm' ? 39.37 : unit === 'cm' ? 0.3937 : 1);
+    const hi = x.hourly.time.indexOf(c.time.slice(0,13) + ':00');
+    const temps = x.hourly.temperature_2m, win = n => temps.slice(Math.max(0, hi - n), hi + 1).filter(v => v != null);
+    return {daily:x.daily, todayIdx:x.daily.time.indexOf(c.time.slice(0,10)), dayFrac:(+c.time.slice(11,13) + 1)/24,
+      snowIn:sd, tempNow:c.temperature_2m, rainLastHr:c.precipitation, isDay:!!c.is_day,
+      min12: hi >= 0 ? Math.min(...win(12)) : 99, frozen48: hi >= 0 ? Math.min(...win(48)) <= 28 : false};
+  });
+}
+
+// ================= Map =================
+const map = L.map('map', {renderer: L.canvas({tolerance:8})}).setView([43.66,-114.42], 11);
+L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', {
+  maxZoom:18, attribution:'Tiles &copy; Esri | Weather &amp; elevation: <a href="https://open-meteo.com">Open-Meteo</a> | Trails &copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+}).addTo(map);
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const inch = v => v.toFixed(2) + ' in';
+const dayName = iso => new Date(iso + 'T12:00').toLocaleDateString(undefined,{weekday:'short'});
+const tag = k => `<span class="tag" style="background:${S[k].color}">${S[k].label}</span>`;
+const $ = id => document.getElementById(id);
+
+$('legend').innerHTML = ['tacky','dry','dusty','soft','muddy','saturated','frozen','thawing','raining','snow']
+  .map(k => `<span><i class="dot" style="background:${S[k].color}"></i>${S[k].label}</span>`).join('');
+
+const results = {}, zoneMarkers = {};
+const statusOf = z => results[z.id]?.now.key ?? 'unknown';
+
+function conditionHTML(z){
+  const e = results[z.id];
+  if (!e) return `${tag('unknown')}<p class="adv">${S.unknown.adv}</p>`;
+  const k = e.now.key;
+  return `${tag(k)}<p class="adv">${S[k].adv}</p>
+  <div class="days">${e.outlook.map(o=>`<div style="background:${S[o.key].color}">${dayName(o.date)}<br>${S[o.key].label}</div>`).join('')}</div>
+  <table>
+    <tr><td>Weather area</td><td>${esc(z.name)}</td></tr>
+    <tr><td>Now / today</td><td>${Math.round(e.tempNow)}°F, ${Math.round(e.tmin)}–${Math.round(e.tmax)}°F</td></tr>
+    <tr><td>Rain + snow</td><td>${inch(e.p24)} yesterday, ${inch(e.p7)} past week, ${inch(e.pNext)} next 3 days</td></tr>
+    <tr><td>Soil, exposure</td><td>${SOIL_NAME[z.soil]}; ${esc(z.aspect)} <span class="est">(guess)</span></td></tr>
+  </table>
+  <div class="why">Why: ${esc(e.now.why.join('; '))}.</div>`;
+}
+
+// ================= Trails from OpenStreetMap =================
+const BBOX = '43.42,-114.75,43.95,-114.20';
+const OVERPASS = `[out:json][timeout:60];(
+  way["highway"~"^(path|bridleway|cycleway)$"]["bicycle"!="no"]["access"!~"^(private|no)$"]["surface"!~"^(asphalt|paved|concrete)$"](${BBOX});
+  way["highway"="track"]["mtb:scale"](${BBOX});
+  way["highway"="track"]["mtb:scale:imba"](${BBOX});
+);out tags geom;`;
+let trails = [], selected = null;
+
+const toRad = x => x * Math.PI / 180;
+function dist(a, b){ // meters
+  const dLat = toRad(b[0]-a[0]), dLon = toRad(b[1]-a[1]);
+  const h = Math.sin(dLat/2)**2 + Math.cos(toRad(a[0]))*Math.cos(toRad(b[0]))*Math.sin(dLon/2)**2;
+  return 12742000 * Math.asin(Math.sqrt(h));
+}
+const lineLen = g => g.reduce((s,p,i) => i ? s + dist(g[i-1], p) : 0, 0);
+function nearestZone(p){
+  let best = null, bd = Infinity;
+  for (const z of ZONES){ const d = dist(p, [z.lat, z.lon]); if (d < bd){ bd = d; best = z; } }
+  return bd < 10000 ? best : null;
+}
+// Join same-named segments end to end into as few continuous lines as possible
+function chain(segs){
+  const left = segs.map(g => g.slice()).sort((a,b) => lineLen(b) - lineLen(a)), out = [];
+  while (left.length){
+    let line = left.shift(), grew = true;
+    while (grew){
+      grew = false;
+      for (let i = 0; i < left.length; i++){
+        const g = left[i], A = line[0], B = line[line.length-1], a = g[0], b = g[g.length-1];
+        if (dist(B,a) < 25) line = line.concat(g.slice(1));
+        else if (dist(B,b) < 25) line = line.concat(g.slice().reverse().slice(1));
+        else if (dist(A,b) < 25) line = g.concat(line.slice(1));
+        else if (dist(A,a) < 25) line = g.slice().reverse().concat(line.slice(1));
+        else continue;
+        left.splice(i,1); grew = true; break;
+      }
+    }
+    out.push(line);
+  }
+  return out;
+}
+function buildTrails(ways){
+  const named = {}, list = [];
+  for (const w of ways){
+    const n = w.tags.name;
+    if (n){ (named[n] ||= []).push(w); }
+    else list.push({name:'', ways:[w]});
+  }
+  for (const [n, ws] of Object.entries(named)){
+    // Split same-named ways that are far apart (e.g. two different "Lake Creek Trail"s)
+    const groups = [];
+    for (const w of ws){
+      const g = groups.find(g => g.ways.some(o => dist(o.geom[0], w.geom[0]) < 4000));
+      g ? g.ways.push(w) : groups.push({name:n, ways:[w]});
+    }
+    list.push(...groups);
+  }
+  return list.map((t, i) => {
+    const lines = chain(t.ways.map(w => w.geom));
+    const all = lines.flat(), mid = all[Math.floor(all.length/2)];
+    const tags = {}; for (const w of t.ways) for (const [k,v] of Object.entries(w.tags)) tags[k] ??= v;
+    return {id:i, name:t.name, lines, tags, lengthM: lines.reduce((s,g)=>s+lineLen(g),0), zone: nearestZone(mid), layers:[]};
+  }).filter(t => t.zone && (t.name || t.lengthM > 150));
+}
+
+// ---------- Difficulty and trail type ----------
+const DIFF = [
+  {label:'Easy',            color:'#2e9e5b', sym:'●'},
+  {label:'Intermediate',    color:'#2f6fd6', sym:'■'},
+  {label:'Difficult',       color:'#111',    sym:'◆'},
+  {label:'Very difficult',  color:'#111',    sym:'◆◆'}
+];
+function difficulty(t, prof){
+  const imba = parseInt(t.tags['mtb:scale:imba']), sc = parseInt(t.tags['mtb:scale']);
+  if (!isNaN(imba)) return {...DIFF[Math.max(0, Math.min(3, imba - 1))], src:`OpenStreetMap IMBA rating ${imba}`};
+  if (!isNaN(sc)) return {...DIFF[Math.min(3, sc)], src:`OpenStreetMap mtb:scale ${sc}`};
+  if (!prof) return null;
+  const g = prof.avgGrade, i = g < 4 ? 0 : g < 7 ? 1 : g < 11 ? 2 : 3;
+  return {...DIFF[i], src:`estimated from ${g.toFixed(1)}% average grade`, est:true};
+}
+function trailType(t, prof){
+  const sc = parseInt(t.tags['mtb:scale']), imba = parseInt(t.tags['mtb:scale:imba']);
+  const sm = t.tags.smoothness, nm = t.name.toLowerCase();
+  if (/flow/.test(nm)) return {label:'Flow', src:'from the trail name'};
+  if (!isNaN(sc)) return sc >= 2 ? {label:'Technical', src:`mtb:scale ${sc}`} : {label:'Flow / smooth', src:`mtb:scale ${sc}`};
+  if (!isNaN(imba)) return imba >= 3 ? {label:'Technical', src:`IMBA ${imba}`} : {label:'Flow / smooth', src:`IMBA ${imba}`};
+  if (/bad|horrible|impassable/.test(sm || '')) return {label:'Technical', src:`smoothness=${sm}`};
+  if (/excellent|good|intermediate/.test(sm || '')) return {label:'Flow / smooth', src:`smoothness=${sm}`};
+  if (!prof) return null;
+  return prof.maxGrade > 18 || prof.avgGrade > 10
+    ? {label:'Likely technical', src:`steep pitches up to ${Math.round(prof.maxGrade)}%`, est:true}
+    : {label:'Likely flowy', src:`steady grades, max ${Math.round(prof.maxGrade)}%`, est:true};
+}
+
+// ---------- Elevation profile (Open-Meteo elevation API, 90 m terrain model) ----------
+const profCache = {};
+function resample(g, n){
+  const L = lineLen(g), step = L / (n - 1), out = [g[0]];
+  let acc = 0, target = step;
+  for (let i = 1; i < g.length && out.length < n - 1; i++){
+    let seg = dist(g[i-1], g[i]);
+    while (acc + seg >= target && out.length < n - 1){
+      const f = (target - acc) / seg, p = [g[i-1][0] + (g[i][0]-g[i-1][0])*f, g[i-1][1] + (g[i][1]-g[i-1][1])*f];
+      out.push(p); target += step;
+    }
+    acc += seg;
+  }
+  out.push(g[g.length-1]);
+  return out;
+}
+async function profile(t){
+  if (profCache[t.id]) return profCache[t.id];
+  const main = t.lines.reduce((a,b) => lineLen(b) > lineLen(a) ? b : a);
+  const others = t.lines.filter(l => l !== main);
+  const fetchElev = async pts => {
+    const q = `latitude=${pts.map(p=>p[0].toFixed(5)).join(',')}&longitude=${pts.map(p=>p[1].toFixed(5)).join(',')}`;
+    const r = await fetch('https://api.open-meteo.com/v1/elevation?' + q);
+    if (!r.ok) throw new Error('elevation ' + r.status);
+    return (await r.json()).elevation;
+  };
+  const climb = (pts, el) => { // hysteresis to ignore terrain-model noise
+    let up = 0, down = 0, ref = el[0], maxG = 0;
+    for (let i = 1; i < el.length; i++){
+      const dz = el[i] - ref;
+      if (dz > 3){ up += dz; ref = el[i]; } else if (dz < -3){ down -= dz; ref = el[i]; }
+    }
+    // steepest pitch over ~100 m
+    let j = 0, d = 0; const cum = [0];
+    for (let i = 1; i < pts.length; i++) cum.push(cum[i-1] + dist(pts[i-1], pts[i]));
+    for (let i = 1; i < pts.length; i++){
+      while (cum[i] - cum[j] > 150) j++;
+      if (cum[i] - cum[j] >= 80) maxG = Math.max(maxG, Math.abs(el[i] - el[j]) / (cum[i] - cum[j]) * 100);
+    }
+    return {up, down, maxG, cum};
+  };
+  const n = Math.max(10, Math.min(100, Math.round(lineLen(main) / 40)));
+  const pts = resample(main, n), el = await fetchElev(pts), c = climb(pts, el);
+  let up = c.up, down = c.down, maxG = c.maxG;
+  for (const o of others.filter(o => lineLen(o) > 200).slice(0, 4)){
+    const p2 = resample(o, Math.max(5, Math.min(100, Math.round(lineLen(o)/40)))), c2 = climb(p2, await fetchElev(p2));
+    up += c2.up; down += c2.down; maxG = Math.max(maxG, c2.maxG);
+  }
+  const total = lineLen(main);
+  const res = {up, down, hi:Math.max(...el), lo:Math.min(...el), maxGrade:maxG,
+    avgGrade: total > 0 ? (c.up + c.down) / total * 100 : 0, el, cum:c.cum, pieces:t.lines.length};
+  return profCache[t.id] = res;
+}
+function profileSVG(p){
+  const W = 290, H = 64, max = p.cum[p.cum.length-1] || 1, lo = p.lo, rng = Math.max(20, p.hi - p.lo);
+  const pts = p.el.map((e,i) => `${(p.cum[i]/max*W).toFixed(1)},${(H - 4 - (e-lo)/rng*(H-10)).toFixed(1)}`).join(' ');
+  return `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-label="Elevation profile"><polygon points="0,${H} ${pts} ${W},${H}" fill="#c9b99a" opacity=".55"/><polyline points="${pts}" fill="none" stroke="#6b5534" stroke-width="1.5"/></svg>`;
+}
+
+const ft = m => Math.round(m * 3.28084).toLocaleString() + ' ft';
+const mi = m => (m / 1609.34).toFixed(1) + ' mi';
+function trailHTML(t, prof, err){
+  const d = difficulty(t, prof), ty = trailType(t, prof), z = t.zone;
+  const pending = err ? `<span class="est">elevation did not load</span>` : '<span class="status">loading…</span>';
+  return `<div class="pop"><h3>${esc(t.name || 'Unnamed trail segment')}</h3>
+  ${conditionHTML(z)}
+  <table>
+    <tr><td>Length</td><td>${mi(t.lengthM)}${t.lines.length > 1 ? ` <span class="est">(${t.lines.length} pieces in OSM)</span>` : ''}</td></tr>
+    <tr><td>Elevation gain</td><td>${prof ? `${ft(prof.up)} up, ${ft(prof.down)} down <span class="est">(approx.)</span>` : pending}</td></tr>
+    <tr><td>High / low</td><td>${prof ? `${ft(prof.hi)} / ${ft(prof.lo)}` : ''}</td></tr>
+    <tr><td>Difficulty</td><td>${d ? `<b style="color:${d.color}">${d.sym}</b> ${d.label} <span class="${d.est?'est':'status'}" style="font-size:11px">(${esc(d.src)})</span>` : pending}</td></tr>
+    <tr><td>Trail type</td><td>${ty ? `${ty.label} <span class="${ty.est?'est':'status'}" style="font-size:11px">(${esc(ty.src)})</span>` : pending}</td></tr>
+    ${t.tags.surface ? `<tr><td>Surface</td><td>${esc(t.tags.surface)}</td></tr>` : ''}
+  </table>
+  ${prof ? profileSVG(prof) : ''}
+  <div class="why"><a href="https://www.openstreetmap.org/way/${t.tags._id}" target="_blank" rel="noopener">View in OpenStreetMap</a></div></div>`;
+}
+
+let popup = L.popup({maxWidth:320, autoPanPadding:[20,20]});
+function highlight(t){
+  if (selected) selected.layers.forEach(l => l.setStyle({weight:3}));
+  selected = t;
+  t.layers.forEach(l => { l.setStyle({weight:7}); l.bringToFront(); });
+}
+async function openTrail(t, latlng, fit){
+  if (fit) map.fitBounds(L.latLngBounds(t.lines.flat()), {padding:[40,40], maxZoom:15});
+  const at = latlng || t.lines[0][Math.floor(t.lines[0].length/2)];
+  popup.setLatLng(at).setContent(trailHTML(t, profCache[t.id])).openOn(map);
+  highlight(t);
+  if (profCache[t.id]) return;
+  try { const p = await profile(t); if (selected === t) popup.setContent(trailHTML(t, p)); }
+  catch { if (selected === t) popup.setContent(trailHTML(t, null, true)); }
+}
+map.on('popupclose', () => { if (selected){ selected.layers.forEach(l => l.setStyle({weight:3})); selected = null; } });
+
+function drawTrails(){
+  for (const t of trails){
+    if (!t.layers.length){
+      t.layers = t.lines.map(g => L.polyline(g, {weight:3, opacity: t.name ? .95 : .6, dashArray: t.name ? null : '4 5'})
+        .on('click', e => { L.DomEvent.stop(e); openTrail(t, e.latlng); }).addTo(map));
+    }
+    t.layers.forEach(l => l.setStyle({color: S[statusOf(t.zone)].color}));
+  }
+  renderTrailList();
+}
+function renderTrailList(){
+  const q = $('q').value.trim().toLowerCase();
+  const named = trails.filter(t => t.name && t.name.toLowerCase().includes(q))
+    .sort((a,b) => RIDE_ORDER.indexOf(statusOf(a.zone)) - RIDE_ORDER.indexOf(statusOf(b.zone)) || a.name.localeCompare(b.name));
+  $('trails').innerHTML = named.map(t => { const k = statusOf(t.zone);
+    return `<li class="row" tabindex="0" data-t="${t.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(t.name)}</b>${tag(k)}<small>${mi(t.lengthM)} · ${esc(t.zone.name)}</small></li>`; }).join('')
+    || `<li class="status">${trails.length ? 'No trails match.' : ''}</li>`;
+}
+$('q').addEventListener('input', renderTrailList);
+$('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li) openTrail(trails.find(t => t.id === +li.dataset.t), null, true); });
+
+async function loadTrails(){
+  try {
+    let ways;
+    try { const c = JSON.parse(localStorage.getItem('sv-trails-v2') || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {}
+    if (!ways){
+      const r = await fetch('https://overpass-api.de/api/interpreter', {method:'POST', body:'data=' + encodeURIComponent(OVERPASS)});
+      if (!r.ok) throw new Error('Overpass ' + r.status);
+      ways = (await r.json()).elements.filter(w => w.geometry).map(w => ({tags:{...w.tags, _id:w.id}, geom:w.geometry.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5)])}));
+      try { localStorage.setItem('sv-trails-v2', JSON.stringify({t:Date.now(), d:ways})); } catch {}
+    }
+    trails = buildTrails(ways);
+    $('linestatus').textContent = `${trails.filter(t=>t.name).length} named trails, plus unnamed segments (dashed). Each is colored by its nearest weather area.`;
+    drawTrails();
+    Object.values(zoneMarkers).forEach(m => m.bringToFront());
+  } catch (err) { $('linestatus').textContent = 'Trails did not load (' + err.message + '). Area markers still work.'; }
+}
+
+// ================= Weather areas =================
+function drawZones(){
+  for (const z of ZONES){
+    if (!zoneMarkers[z.id]) zoneMarkers[z.id] = L.circleMarker([z.lat,z.lon],{radius:9,weight:3,color:'#1c2124',fillOpacity:1}).addTo(map)
+      .bindPopup(() => `<div class="pop"><h3>${esc(z.name)} area</h3>${conditionHTML(z)}</div>`, {maxWidth:320});
+    zoneMarkers[z.id].setStyle({fillColor:S[statusOf(z)].color});
+  }
+  $('zones').innerHTML = [...ZONES].sort((a,b) => RIDE_ORDER.indexOf(statusOf(a)) - RIDE_ORDER.indexOf(statusOf(b)))
+    .map(z => { const e = results[z.id], k = statusOf(z);
+      const next = e ? e.outlook.slice(1).map(o=>`${dayName(o.date)} ${S[o.key].label.toLowerCase()}`).join(', ') : '';
+      return `<li class="row" tabindex="0" data-z="${z.id}"><i class="dot" style="background:${S[k].color}"></i><b>${esc(z.name)}</b>${tag(k)}<small>${esc(next)}</small></li>`; }).join('');
+}
+$('zones').addEventListener('click', e => { const li = e.target.closest('li[data-z]'); if (!li) return;
+  const z = ZONES.find(z => z.id === li.dataset.z); map.setView([z.lat,z.lon], 13); zoneMarkers[z.id].openPopup(); });
+for (const id of ['zones','trails']) $(id).addEventListener('keydown', e => { if (e.key === 'Enter') e.target.click(); });
+
+drawZones();
+loadWeather().then(ws => {
+  ws.forEach((w, i) => { results[ZONES[i].id] = evaluate(ZONES[i], w); });
+  $('status').textContent = 'Updated ' + new Date().toLocaleString(undefined,{weekday:'short',hour:'numeric',minute:'2-digit'}) + '.';
+  drawZones(); drawTrails();
+}).catch(err => { $('status').textContent = 'Weather did not load: ' + err.message; });
+loadTrails();
+
+window.TrailModel = {step, rate, evaluate, level, chain, buildTrails, difficulty, trailType, profile, trailHTML, ZONES, P};
+}
+</script>
+</body>
+</html>
