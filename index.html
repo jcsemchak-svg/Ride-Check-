@@ -71,7 +71,7 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
 .status{font-size:13px;color:var(--mute);margin:8px 0 0}
 .note{font-size:13px;color:var(--mute);background:var(--raise);border-radius:14px;padding:12px 14px;margin:22px 0 0}
 .note b{color:var(--ink)}
-.dir{background:var(--raise);border-radius:14px;padding:10px 12px;margin:0 0 12px}
+.dir{background:var(--raise);border-radius:14px;padding:10px 12px;margin:14px 0 0}
 .dirl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-bottom:8px}
 .pin,.pmark{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#2f6fd6;color:#fff;font:900 13px Archivo;flex:none}
 .pmark{width:30px;height:30px;border-radius:9px;font-size:16px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
@@ -499,7 +499,6 @@ function trailHTML(t, prof, err){
   const d = difficulty(t, prof), ty = trailType(t, prof), z = t.zone, I = t.info;
   const pending = err ? `<span class="est">elevation did not load</span>` : '<span class="status">loading…</span>';
   return `<div class="pop"><h3>${esc(t.name || 'Unnamed trail segment')}</h3>
-  ${directionsHTML(t)}
   ${conditionHTML(z)}
   <table>
     ${I?.mi ? `<tr><td>Length</td><td>${I.mi} mi <span class="status" style="font-size:11px">(published)</span></td></tr>` : ''}
@@ -514,7 +513,8 @@ function trailHTML(t, prof, err){
   ${prof ? profileSVG(prof) : ''}
   ${I?.note ? `<p class="desc">${esc(I.note)}</p>` : ''}
   ${I ? `<div class="why src">Sources: ${I.src.map(u => `<a href="${esc(u)}" target="_blank" rel="noopener">${esc(host(u))}</a>`).join('')}</div>` : '<div class="why">No researched details yet; difficulty and type are estimates.</div>'}
-  <div class="why"><a href="https://www.openstreetmap.org/way/${t.tags._id}" target="_blank" rel="noopener">View in OpenStreetMap</a></div></div>`;
+  <div class="why"><a href="https://www.openstreetmap.org/way/${t.tags._id}" target="_blank" rel="noopener">View in OpenStreetMap</a></div>
+  ${directionsHTML(t)}</div>`;
 }
 
 // ---------- Line colors: difficulty (default) or conditions ----------
