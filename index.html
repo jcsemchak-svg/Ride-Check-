@@ -144,7 +144,7 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
     <h2>Weather areas</h2>
     <ul id="zones"></ul>
 
-    <div class="note"><b>What's a guess.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified guesses. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
+    <div class="note"><b>What's an estimate.</b> Conditions use the mud levels and drying rates from the condition model doc, run on daily Open-Meteo weather for the nearest area. Soil class and sun exposure per area, drying rates and thresholds are unverified estimates. Difficulty, trail type, length and climbing are researched from MTB Project, Trailforks, BCRD and Singletracks for 57 trails (marked researched, with source links). For other trails they come from OpenStreetMap tags or are estimated from steepness and labeled as estimates. Elevation is from a 90 m terrain model, so gain is approximate.</div>
   </div>
 </aside>
 
@@ -177,10 +177,10 @@ const ZONES = [
   {id:'adams',    name:'Adams Gulch',              lat:43.7170, lon:-114.3900, elevFt:6100, soil:'GRAVEL_LOAM', exp:1.2,  aspect:'South (Sunnyside), open'},
   {id:'fox',      name:'Fox Creek / Oregon Gulch', lat:43.7400, lon:-114.4100, elevFt:6200, soil:'GRAVEL_LOAM', exp:0.7,  aspect:'East and west, forested'},
   {id:'corral',   name:'Corral Creek / Trail Creek',lat:43.7000,lon:-114.3200, elevFt:6200, soil:'SHALE_LOAM',  exp:1.0,  aspect:'East and west, open sage'},
-  {id:'dollar',   name:'Dollar / Elkhorn',         lat:43.6850, lon:-114.3450, elevFt:6100, soil:'SHALE_LOAM',  exp:1.1,  aspect:'Mostly open (guess, not in doc)'},
-  {id:'greenhorn',name:'Greenhorn Gulch',          lat:43.6250, lon:-114.4500, elevFt:6000, soil:'GRAVEL_LOAM', exp:0.85, aspect:'Mixed (guess, not in doc)'},
+  {id:'dollar',   name:'Dollar / Elkhorn',         lat:43.6850, lon:-114.3450, elevFt:6100, soil:'SHALE_LOAM',  exp:1.1,  aspect:'Mostly open (estimate)'},
+  {id:'greenhorn',name:'Greenhorn Gulch',          lat:43.6250, lon:-114.4500, elevFt:6000, soil:'GRAVEL_LOAM', exp:0.85, aspect:'Mixed (estimate)'},
   {id:'croy',     name:'Croy Canyon (Hailey)',     lat:43.5300, lon:-114.3700, elevFt:5600, soil:'SHALE_LOAM',  exp:1.2,  aspect:'South, open sage'},
-  {id:'carbonate',name:'Carbonate Mtn (Hailey)',   lat:43.5250, lon:-114.3300, elevFt:5800, soil:'SHALE_LOAM',  exp:0.9,  aspect:'Mixed (guess, not in doc)'},
+  {id:'carbonate',name:'Carbonate Mtn (Hailey)',   lat:43.5250, lon:-114.3300, elevFt:5800, soil:'SHALE_LOAM',  exp:0.9,  aspect:'Mixed (estimate)'},
   {id:'quigley',  name:'Quigley (Hailey)',         lat:43.5200, lon:-114.2850, elevFt:5600, soil:'CLAY',        exp:1.2,  aspect:'South, valley bench'}
 ];
 const SOIL_NAME = {DG:'Decomposed granite', GRAVEL_LOAM:'Gravelly loam', SHALE_LOAM:'Shale / siltstone loam', CLAY:'Clay / loess'};
@@ -321,7 +321,7 @@ function conditionHTML(z){
     <tr><td>Weather area</td><td>${esc(z.name)}</td></tr>
     <tr><td>Now / today</td><td>${Math.round(e.tempNow)}°F, ${Math.round(e.tmin)}–${Math.round(e.tmax)}°F</td></tr>
     <tr><td>Rain + snow</td><td>${inch(e.p24)} yesterday, ${inch(e.p7)} past week, ${inch(e.pNext)} next 3 days</td></tr>
-    <tr><td>Soil, exposure</td><td>${SOIL_NAME[z.soil]}; ${esc(z.aspect)} <span class="est">(guess)</span></td></tr>
+    <tr><td>Soil, exposure</td><td>${SOIL_NAME[z.soil]}; ${esc(z.aspect)} <span class="est">(estimate)</span></td></tr>
   </table>
   <div class="why">Why: ${esc(e.now.why.join('; '))}.</div>`;
 }
