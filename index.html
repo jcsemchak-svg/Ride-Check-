@@ -71,6 +71,13 @@ li.row small{grid-column:2/-1;color:var(--mute);font-size:13px}
 .status{font-size:13px;color:var(--mute);margin:8px 0 0}
 .note{font-size:13px;color:var(--mute);background:var(--raise);border-radius:14px;padding:12px 14px;margin:22px 0 0}
 .note b{color:var(--ink)}
+.dir{background:var(--raise);border-radius:14px;padding:10px 12px;margin:0 0 12px}
+.dirl{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mute);margin-bottom:8px}
+.pin,.pmark{display:inline-grid;place-items:center;width:22px;height:22px;border-radius:6px;background:#2f6fd6;color:#fff;font:900 13px Archivo;flex:none}
+.pmark{width:30px;height:30px;border-radius:9px;font-size:16px;border:2px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4)}
+.dirb{display:flex;gap:8px}
+.pop .dirb a{flex:1;display:flex;align-items:center;justify-content:center;min-height:44px;border-radius:12px;background:var(--accent);color:#1a0b03;font-weight:800;text-decoration:none;font-size:15px}
+.pop .dirb a+a{background:transparent;color:var(--ink);border:1px solid var(--line)}
 .sym{background:#fff;border-radius:6px;padding:0 5px;font-size:12px}
 .res{font-size:11px;color:#7fe0a6;font-weight:700}
 
@@ -492,6 +499,7 @@ function trailHTML(t, prof, err){
   const d = difficulty(t, prof), ty = trailType(t, prof), z = t.zone, I = t.info;
   const pending = err ? `<span class="est">elevation did not load</span>` : '<span class="status">loading…</span>';
   return `<div class="pop"><h3>${esc(t.name || 'Unnamed trail segment')}</h3>
+  ${directionsHTML(t)}
   ${conditionHTML(z)}
   <table>
     ${I?.mi ? `<tr><td>Length</td><td>${I.mi} mi <span class="status" style="font-size:11px">(published)</span></td></tr>` : ''}
@@ -536,7 +544,28 @@ $('byDiff').addEventListener('click', () => setColorBy('diff'));
 $('byCond').addEventListener('click', () => setColorBy('cond'));
 setColorBy(colorBy);
 
-let halo = null, casings = null;
+let halo = null, casings = null, PARKING = [];
+
+// ---------- Trailhead / parking for driving directions ----------
+function trailhead(t){
+  if (t.th !== undefined) return t.th;
+  const pts = t.lines.flatMap(g => g.filter((_, i) => i % 4 === 0 || i === g.length - 1));
+  const near = p => Math.min(...pts.map(q => dist(q, [p.lat, p.lon])));
+  let best = null;
+  for (const [kind, max] of [['th', 1200], ['p', 1200], ['th', 4000], ['p', 4000]]){
+    let bd = max;
+    for (const p of PARKING) if (p.k === kind){ const d = near(p); if (d < bd){ bd = d; best = {...p, d}; } }
+    if (best) break;
+  }
+  if (!best){ const g = t.lines[0]; best = {n:'', lat:g[0][0], lon:g[0][1], k:'start', d:0}; }
+  return t.th = best;
+}
+function directionsHTML(t){
+  const p = trailhead(t), ll = `${p.lat},${p.lon}`;
+  const label = p.k === 'start' ? 'Trail start (no mapped parking nearby)' : (p.n || (p.k === 'th' ? 'Trailhead' : 'Parking')) + (p.d > 150 ? ` · ${(p.d/1609.34).toFixed(1)} mi from the trail` : '');
+  return `<div class="dir"><div class="dirl"><span class="pin">P</span>${esc(label)}</div>
+    <div class="dirb"><a href="https://maps.apple.com/?daddr=${ll}&dirflg=d" target="_blank" rel="noopener">Apple Maps</a><a href="https://www.google.com/maps/dir/?api=1&destination=${ll}&travelmode=driving" target="_blank" rel="noopener">Google Maps</a></div></div>`;
+}
 function unhighlight(){
   if (selected) selected.layers.forEach(l => l.setStyle({weight:3}));
   if (halo){ halo.remove(); halo = null; }
@@ -546,6 +575,8 @@ function highlight(t){
   unhighlight();
   selected = t;
   halo = L.layerGroup(t.lines.map(g => L.polyline(g, {weight:14, color:'#00b7ff', opacity:.75, interactive:false}))).addTo(map);
+  const p = trailhead(t);
+  if (p.k !== 'start') L.marker([p.lat, p.lon], {icon: L.divIcon({className:'', html:'<div class="pmark">P</div>', iconSize:[30,30], iconAnchor:[15,15]}), interactive:false}).addTo(halo);
   t.layers.forEach(l => { l.setStyle({weight:6}); l.bringToFront(); });
 }
 // Trail details open in a card over the map; the map zooms so the whole trail shows beside it.
@@ -674,14 +705,15 @@ $('trails').addEventListener('click', e => { const li = e.target.closest('li[dat
 async function loadTrails(){
   try {
     let ways;
-    try { const c = JSON.parse(localStorage.getItem('sv-trails-v2') || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {}
+    let errs = [];
+    try { // copy saved in this site by a weekly GitHub Action
+      const r = await fetch('trails-osm.json', {cache:'no-cache'});
+      if (r.ok){ const j = await r.json(); ways = j.ways; PARKING = j.parking || []; }
+    } catch (e) { errs.push('saved copy ' + e.message); }
+    if (!ways){ try { const c = JSON.parse(localStorage.getItem('sv-trails-v2') || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {} }
     if (!ways){
-      let json, errs = [];
-      try { // copy saved in this site by a weekly GitHub Action
-        const r = await fetch('trails-osm.json', {cache:'no-cache'});
-        if (r.ok){ ways = (await r.json()).ways; }
-      } catch (e) { errs.push('saved copy ' + e.message); }
-      if (!ways) for (const url of OVERPASS_URLS){
+      let json;
+      for (const url of OVERPASS_URLS){
         try {
           $('linestatus').textContent = 'Loading trails from OpenStreetMap… (can take 20–30 seconds)';
           const r = await fetch(url, {method:'POST', body:new URLSearchParams({data:OVERPASS})});
