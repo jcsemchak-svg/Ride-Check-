@@ -182,11 +182,12 @@ if (!REGIONS.some(r => r.id === regionId)){ try { regionId = localStorage.getIte
 const REGION = REGIONS.find(r => r.id === regionId) || REGIONS[0];
 try { localStorage.setItem('rc-region', REGION.id); } catch {}
 const ZONES = REGION.zones;
-const SOIL_NAME = {DG:'Decomposed granite', GRAVEL_LOAM:'Gravelly loam', SHALE_LOAM:'Shale / siltstone loam', CLAY:'Clay / loess'};
+const SOIL_NAME = {DG:'Decomposed granite', GRAVEL_LOAM:'Gravelly loam', SHALE_LOAM:'Shale / siltstone loam', CLAY:'Clay / loess', SLICKROCK:'Slickrock sandstone', SAND:'Desert sand'};
+const FAST = new Set(['DG','SLICKROCK','SAND']); // drain fast, rarely muddy
 
 // ================= Condition model (from the doc; all numbers are GUESSES to tune) =================
 const P = {
-  base: {DG:0.50, GRAVEL_LOAM:0.20, SHALE_LOAM:0.12, CLAY:0.08}, // in/day drying on a sunny 60°F day
+  base: {DG:0.50, GRAVEL_LOAM:0.20, SHALE_LOAM:0.12, CLAY:0.08, SLICKROCK:1.0, SAND:0.6}, // SLICKROCK/SAND: estimates for Moab // in/day drying on a sunny 60°F day
   cap: 2.0,               // max wetness, in
   meltPerDegF: 0.05,      // in of snowmelt per °F of daily mean temp above 32
   snowDepthIn: 2,         // snow on trail above this depth
@@ -197,7 +198,7 @@ const tempF = t => t < 40 ? 0.3 : t < 55 ? 0.6 : t < 70 ? 1.0 : t < 85 ? 1.4 : 1
 const skyF  = c => c < 30 ? 1.0 : c < 70 ? 0.85 : 0.6;
 function level(w, soil){
   if (w > 0.5) return 'saturated';
-  if (w > (soil === 'DG' ? 0.25 : 0.15)) return 'muddy';
+  if (w > (FAST.has(soil) ? 0.25 : 0.15)) return 'muddy';
   if (w >= 0.05) return 'soft';
   if (w >= 0.005) return 'tacky';
   return 'dry';
@@ -205,7 +206,7 @@ function level(w, soil){
 // One day of weather: {precip, rain, tmax, tmin, cloud, wind} in inches, °F, %, mph
 function step(s, d, z){
   let rain = Math.max(0, d.rain);
-  if ((z.soil === 'DG' || z.soil === 'GRAVEL_LOAM') && rain > 0.5) rain = 0.5 + (rain - 0.5) / 2;
+  if ((FAST.has(z.soil) || z.soil === 'GRAVEL_LOAM') && rain > 0.5) rain = 0.5 + (rain - 0.5) / 2;
   s.swe += Math.max(0, d.precip - d.rain);
   const melt = Math.min(s.swe, P.meltPerDegF * Math.max(0, (d.tmax + d.tmin) / 2 - 32));
   s.swe -= melt;
@@ -228,7 +229,7 @@ function rate(s, z, ctx = {}){
   why.push(`wetness ${s.w.toFixed(2)} in`, `${s.dryDays} day${s.dryDays===1?'':'s'} since real rain or melt`);
   if (ctx.tempNow != null){
     if (ctx.min12 <= 28 && ctx.tempNow <= 32 && s.w >= 0.05) return {key:'frozen', why:['hard freeze overnight, still below 32°F', ...why]};
-    if (ctx.frozen48 && ctx.tempNow > 34 && ctx.isDay && z.soil !== 'DG' && s.w >= 0.05) return {key:'thawing', why:['froze in the last 2 days, now above 34°F', ...why]};
+    if (ctx.frozen48 && ctx.tempNow > 34 && ctx.isDay && !FAST.has(z.soil) && s.w >= 0.05) return {key:'thawing', why:['froze in the last 2 days, now above 34°F', ...why]};
   }
   if (lv === 'dry' && s.dryDays >= 14 && s.hotDays >= 3) return {key:'dusty', why};
   return {key:lv, why};
