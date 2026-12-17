@@ -491,7 +491,11 @@ async function loadTrails(){
     try { const c = JSON.parse(localStorage.getItem('sv-trails-v2') || 'null'); if (c && Date.now() - c.t < 7*864e5) ways = c.d; } catch {}
     if (!ways){
       let json, errs = [];
-      for (const url of OVERPASS_URLS){
+      try { // copy saved in this site by a weekly GitHub Action
+        const r = await fetch('trails-osm.json', {cache:'no-cache'});
+        if (r.ok){ ways = (await r.json()).ways; }
+      } catch (e) { errs.push('saved copy ' + e.message); }
+      if (!ways) for (const url of OVERPASS_URLS){
         try {
           $('linestatus').textContent = 'Loading trails from OpenStreetMap… (can take 20–30 seconds)';
           const r = await fetch(url, {method:'POST', body:new URLSearchParams({data:OVERPASS})});
@@ -499,8 +503,8 @@ async function loadTrails(){
           json = await r.json(); break;
         } catch (e) { errs.push(new URL(url).host + ' ' + (e.message || e)); }
       }
-      if (!json) throw new Error(errs.join('; '));
-      ways = json.elements.filter(w => w.geometry).map(w => ({tags:{...w.tags, _id:w.id}, geom:w.geometry.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5)])}));
+      if (!ways && !json) throw new Error(errs.join('; '));
+      if (!ways) ways = json.elements.filter(w => w.geometry).map(w => ({tags:{...w.tags, _id:w.id}, geom:w.geometry.map(p => [+p.lat.toFixed(5), +p.lon.toFixed(5)])}));
       try { localStorage.setItem('sv-trails-v2', JSON.stringify({t:Date.now(), d:ways})); } catch {}
     }
     trails = buildTrails(ways);
