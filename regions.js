@@ -16,7 +16,7 @@ window.REGIONS = [
     {"id":"carbonate","name":"Carbonate Mtn (Hailey)","lat":43.525,"lon":-114.33,"elevFt":5800,"soil":"SHALE_LOAM","exp":0.9,"aspect":"Mixed (estimate)"},
     {"id":"quigley","name":"Quigley (Hailey)","lat":43.52,"lon":-114.285,"elevFt":5600,"soil":"CLAY","exp":1.2,"aspect":"South, valley bench"}
    ]},
-  {"id":"teton","name":"Targhee / Teton Valley","sub":"Grand Targhee & Teton Valley","bbox":"43.50,-111.35,43.90,-110.85","center":[43.70,-111.08],"zoom":10,"tz":"America/Denver",
+  {"id":"teton","name":"Targhee / Teton Valley","sub":"Grand Targhee & Teton Valley","bbox":"43.50,-111.35,43.90,-110.91","center":[43.70,-111.08],"zoom":10,"tz":"America/Denver",
    "zones":[
     {"id":"targhee","name":"Grand Targhee Resort","lat":43.7895,"lon":-110.9575,"elevFt":8000,"soil":"GRAVEL_LOAM","exp":0.85,"aspect":"Mixed, partly forested (estimate)"},
     {"id":"teton-canyon","name":"Teton Canyon / Rick's Basin","lat":43.765,"lon":-110.985,"elevFt":7400,"soil":"GRAVEL_LOAM","exp":0.7,"aspect":"Mixed, forested (estimate)"},
