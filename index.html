@@ -14,7 +14,12 @@ body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-
 header{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:10px 16px;background:#23302b;color:#f3efe4}
 h1{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin:0}
 header p{margin:0;font-size:14px;color:#c9d2c8}
-#map{height:100%}
+#mapwrap{position:relative;min-height:0}
+#map{position:absolute;inset:0}
+#card{position:absolute;z-index:1000;left:8px;right:8px;bottom:8px;max-height:55%;overflow-y:auto;background:#fff;color:#1c2124;border-radius:12px;box-shadow:0 6px 24px rgba(0,0,0,.3);padding:12px 14px}
+#card[hidden]{display:none}
+#cardx{position:sticky;top:0;float:right;width:44px;height:44px;margin:-8px -8px 0 0;border:0;background:#fff;border-radius:50%;font-size:26px;line-height:1;cursor:pointer;color:#1c2124}
+@media(min-width:801px){#card{left:auto;right:12px;top:12px;bottom:auto;width:340px;max-height:calc(100% - 24px)}}
 aside{background:var(--panel);border-left:1px solid var(--line);overflow-y:auto;padding:14px 16px 24px}
 h2{font:700 20px/1.1 "Barlow Condensed",sans-serif;margin:20px 0 8px}
 h2:first-child{margin-top:0}
@@ -41,6 +46,12 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
 .pop .days div{flex:1;text-align:center;font-size:12px;border-radius:6px;padding:3px 2px;color:#fff;line-height:1.25}
 .pop .why{font-size:12px;color:#666;margin-top:6px}
 .pop .est{font-size:11px;color:#8a5a00}
+.seg{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:10px;font-size:14px}
+.seg span{width:100%;color:var(--mute)}
+.seg button{flex:1;min-height:44px;font:600 15px Barlow,sans-serif;border:1px solid var(--line);background:var(--bg);color:var(--ink);border-radius:8px;cursor:pointer}
+.seg button[aria-pressed=true]{background:#23302b;color:#fff;border-color:#23302b}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.line{display:inline-block;width:22px;height:5px;border-radius:3px;flex:none}
 .lbl{background:rgba(255,255,255,.85);border:0;box-shadow:none;padding:0 4px;font:600 12px Barlow,sans-serif;color:#1c2124;border-radius:4px}.lbl::before{display:none}
 .pop .src a{margin-right:8px}
 .pop .desc{font-size:13px;margin:6px 0 0}
@@ -55,8 +66,14 @@ input[type=search]:focus{outline:2px solid var(--accent);outline-offset:1px}
   <h1>Sun Valley trail conditions</h1>
   <p>Estimated from local weather. A guess, not a trail report. Click any trail.</p>
 </header>
-<div id="map"></div>
+<div id="mapwrap"><div id="map"></div><div id="card" hidden><button id="cardx" aria-label="Close">×</button><div id="cardbody"></div></div></div>
 <aside>
+  <div class="seg" role="group" aria-label="Color trails by">
+    <span>Color trails by</span>
+    <button id="byDiff" aria-pressed="true">Difficulty</button>
+    <button id="byCond" aria-pressed="false">Conditions</button>
+  </div>
+  <div class="legend" id="dlegend"></div>
   <h2>Conditions</h2>
   <div class="legend" id="legend"></div>
   <p class="status" id="status">Loading weather…</p>
@@ -428,34 +445,73 @@ function trailHTML(t, prof, err){
   <div class="why"><a href="https://www.openstreetmap.org/way/${t.tags._id}" target="_blank" rel="noopener">View in OpenStreetMap</a></div></div>`;
 }
 
-let popup = L.popup({maxWidth:320, autoPanPadding:[20,20]});
-function highlight(t){
+// ---------- Line colors: difficulty (default) or conditions ----------
+const DCOL = {green:'#1f9d45', blue:'#1f5fd6', black:'#111', none:'#8a8f93'};
+const DBAND = {'Easy':'green','Easy/Intermediate':'blue','Intermediate':'blue','Intermediate/Difficult':'black','Difficult':'black','Very Difficult':'black'};
+function diffBand(t){
+  if (t.info?.diff) return DBAND[t.info.diff];
+  const imba = parseInt(t.tags['mtb:scale:imba']), sc = parseInt(t.tags['mtb:scale']);
+  if (!isNaN(imba)) return imba <= 1 ? 'green' : imba === 2 ? 'blue' : 'black';
+  if (!isNaN(sc)) return sc === 0 ? 'green' : sc === 1 ? 'blue' : 'black';
+  return 'none';
+}
+let colorBy = 'diff';
+try { colorBy = localStorage.getItem('sv-colorby') || 'diff'; } catch {}
+const lineColor = t => colorBy === 'diff' ? DCOL[diffBand(t)] : S[statusOf(t.zone)].color;
+function setColorBy(m){
+  colorBy = m;
+  try { localStorage.setItem('sv-colorby', m); } catch {}
+  $('byDiff').setAttribute('aria-pressed', m === 'diff'); $('byCond').setAttribute('aria-pressed', m === 'cond');
+  $('dlegend').style.display = m === 'diff' ? '' : 'none';
+  for (const t of trails) t.layers.forEach(l => l.setStyle({color: lineColor(t)}));
+}
+$('dlegend').innerHTML = [['green','Easy'],['blue','Intermediate'],['black','Difficult'],['none','Not rated']]
+  .map(([k,l]) => `<span><i class="line" style="background:${DCOL[k]}"></i>${l}</span>`).join('');
+$('byDiff').addEventListener('click', () => setColorBy('diff'));
+$('byCond').addEventListener('click', () => setColorBy('cond'));
+setColorBy(colorBy);
+
+let halo = null;
+function unhighlight(){
   if (selected) selected.layers.forEach(l => l.setStyle({weight:3}));
+  if (halo){ halo.remove(); halo = null; }
+  selected = null;
+}
+function highlight(t){
+  unhighlight();
   selected = t;
-  t.layers.forEach(l => { l.setStyle({weight:7}); l.bringToFront(); });
+  halo = L.layerGroup(t.lines.map(g => L.polyline(g, {weight:14, color:'#ffd400', opacity:.9, interactive:false}))).addTo(map);
+  t.layers.forEach(l => { l.setStyle({weight:6}); l.bringToFront(); });
 }
-async function openTrail(t, latlng, fit){
-  if (fit) map.fitBounds(L.latLngBounds(t.lines.flat()), {padding:[40,40], maxZoom:15});
-  const at = latlng || t.lines[0][Math.floor(t.lines[0].length/2)];
-  popup.setLatLng(at).setContent(trailHTML(t, profCache[t.id])).openOn(map);
+// Trail details open in a card over the map; the map zooms so the whole trail shows beside it.
+function closeCard(){ $('card').hidden = true; unhighlight(); }
+$('cardx').addEventListener('click', closeCard);
+async function openTrail(t){
+  map.closePopup();
+  $('cardbody').innerHTML = trailHTML(t, profCache[t.id]);
+  $('card').hidden = false; $('card').scrollTop = 0;
   highlight(t);
+  const wide = innerWidth > 800, c = $('card');
+  map.fitBounds(L.latLngBounds(t.lines.flat()), {maxZoom:16,
+    paddingTopLeft:[24, 24],
+    paddingBottomRight: wide ? [c.offsetWidth + 36, 24] : [24, c.offsetHeight + 24]});
   if (profCache[t.id]) return;
-  try { const p = await profile(t); if (selected === t) popup.setContent(trailHTML(t, p)); }
-  catch { if (selected === t) popup.setContent(trailHTML(t, null, true)); }
+  try { const p = await profile(t); if (selected === t) $('cardbody').innerHTML = trailHTML(t, p); }
+  catch { if (selected === t) $('cardbody').innerHTML = trailHTML(t, null, true); }
 }
-map.on('popupclose', () => { if (selected){ selected.layers.forEach(l => l.setStyle({weight:3})); selected = null; } });
+map.on('click', closeCard);
 
 function drawTrails(){
   for (const t of trails){
     if (!t.layers.length){
       t.layers = t.lines.map(g => L.polyline(g, {weight:3, opacity: t.name ? .95 : .6, dashArray: t.name ? null : '4 5'})
-        .on('click', e => { L.DomEvent.stop(e); openTrail(t, e.latlng); }).addTo(map));
+        .on('click', e => { L.DomEvent.stop(e); openTrail(t); }).addTo(map));
       if (t.name && t.lengthM > 250){
         const g = t.lines.reduce((a,b) => lineLen(b) > lineLen(a) ? b : a), m = g[Math.floor(g.length/2)];
         t.label = L.tooltip({permanent:true, direction:'center', className:'lbl', interactive:false}).setLatLng(m).setContent(esc(t.name));
       }
     }
-    t.layers.forEach(l => l.setStyle({color: S[statusOf(t.zone)].color}));
+    t.layers.forEach(l => l.setStyle({color: lineColor(t)}));
   }
   showLabels();
   renderTrailList();
@@ -483,7 +539,7 @@ function renderTrailList(){
   }
 }
 $('q').addEventListener('input', renderTrailList);
-$('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li) openTrail(trails.find(t => t.id === +li.dataset.t), null, true); });
+$('trails').addEventListener('click', e => { const li = e.target.closest('li[data-t]'); if (li){ openTrail(trails.find(t => t.id === +li.dataset.t)); if (innerWidth <= 800) $('mapwrap').scrollIntoView({behavior:'smooth'}); } });
 
 async function loadTrails(){
   try {
@@ -508,7 +564,7 @@ async function loadTrails(){
       try { localStorage.setItem('sv-trails-v2', JSON.stringify({t:Date.now(), d:ways})); } catch {}
     }
     trails = buildTrails(ways);
-    $('linestatus').textContent = `${trails.filter(t=>t.name).length} named trails, plus unnamed segments (dashed). Each is colored by its nearest weather area.`;
+    $('linestatus').textContent = `${trails.filter(t=>t.name).length} named trails, plus unnamed segments (dashed). Tap one for details.`;
     drawTrails();
     Object.values(zoneMarkers).forEach(m => m.bringToFront());
   } catch (err) { $('linestatus').textContent = 'Trails did not load (' + err.message + '). Area markers still work.'; }
@@ -538,7 +594,7 @@ loadWeather().then(ws => {
 }).catch(err => { $('status').textContent = 'Weather did not load: ' + err.message; });
 loadTrails();
 
-window.TrailModel = {step, rate, evaluate, level, chain, buildTrails, difficulty, trailType, profile, trailHTML, norm, INFO_BY, ZONES, P};
+window.TrailModel = {step, rate, evaluate, level, chain, buildTrails, difficulty, trailType, profile, trailHTML, norm, INFO_BY, ZONES, P, openTrail, getTrails:()=>trails, diffBand};
 }
 </script>
 </body>
