@@ -336,6 +336,7 @@ function conditionHTML(z){
 
 // ================= Trails from OpenStreetMap =================
 const BBOX = REGION.bbox;
+const EXCLUDE = REGION.exclude ? new RegExp(REGION.exclude, 'i') : null;
 const OVERPASS_Q = `[out:json][timeout:60];(
   way["highway"~"^(path|bridleway|cycleway)$"]["bicycle"!="no"]["access"!~"^(private|no)$"]["surface"!~"^(asphalt|paved|concrete)$"](${BBOX});
   way["highway"="track"]["mtb:scale"](${BBOX});
@@ -399,7 +400,7 @@ function buildTrails(ways){
     const all = lines.flat(), mid = all[Math.floor(all.length/2)];
     const tags = {}; for (const w of t.ways) for (const [k,v] of Object.entries(w.tags)) tags[k] ??= v;
     return {id:i, name:t.name, lines, tags, lengthM: lines.reduce((s,g)=>s+lineLen(g),0), zone: nearestZone(mid), layers:[], info: t.name ? INFO_BY[norm(t.name)] : null};
-  }).filter(t => t.zone && (t.name || t.lengthM > 150));
+  }).filter(t => t.zone && (t.name || t.lengthM > 150) && !(EXCLUDE && EXCLUDE.test(t.name)));
 }
 
 // ---------- Researched trail details (trails.js) ----------

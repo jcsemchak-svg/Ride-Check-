@@ -1,5 +1,6 @@
 // Areas the app covers. Keep this valid JSON after "window.REGIONS =" (the trail data job parses it).
 // To add an area: give it an id, name, bbox (south,west,north,east), map center/zoom, time zone, and weather zones.
+// exclude: regex of trail names to hide (e.g. National Park / Wilderness trails where bikes aren't allowed).
 // Zone soil/exposure values are estimates. soil: DG | GRAVEL_LOAM | SHALE_LOAM | CLAY; exp: south 1.2, E/W 1.0, north 0.7, x0.7 if forested.
 window.REGIONS = [
   {"id":"sun-valley","name":"Sun Valley","sub":"Sun Valley, Idaho","bbox":"43.42,-114.75,43.95,-114.20","center":[43.62,-114.42],"zoom":10,"tz":"America/Boise",
@@ -17,6 +18,7 @@ window.REGIONS = [
     {"id":"quigley","name":"Quigley (Hailey)","lat":43.52,"lon":-114.285,"elevFt":5600,"soil":"CLAY","exp":1.2,"aspect":"South, valley bench"}
    ]},
   {"id":"teton","name":"Targhee / Teton Valley","sub":"Grand Targhee & Teton Valley","bbox":"43.50,-111.35,43.90,-110.91","center":[43.70,-111.08],"zoom":10,"tz":"America/Denver",
+   "exclude":"Teton Crest|Granite Canyon|Fox Creek Pass|Pass Lake|Moose Lake|Death Canyon|Indian Meadows|Leigh|Dead Horse Pass|Buck M|Andy Stone|Wheatfield|Tin Cup|Alaska Basin|Hurricane Pass|Devil.s Staircase|Open Canyon|Rendezvous Mountain|Mount Hunt",
    "zones":[
     {"id":"targhee","name":"Grand Targhee Resort","lat":43.7895,"lon":-110.9575,"elevFt":8000,"soil":"GRAVEL_LOAM","exp":0.85,"aspect":"Mixed, partly forested (estimate)"},
     {"id":"teton-canyon","name":"Teton Canyon / Rick's Basin","lat":43.765,"lon":-110.985,"elevFt":7400,"soil":"GRAVEL_LOAM","exp":0.7,"aspect":"Mixed, forested (estimate)"},
